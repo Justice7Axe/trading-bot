@@ -14,6 +14,7 @@ import logging
 from datetime import datetime, time
 from typing import Callable, Optional
 
+from kiwoom_trading.common import halt
 from kiwoom_trading.execution.ledger import Ledger, Plan, price_source
 from kiwoom_trading.strategies.inverse.live import WEAK_KIND, WEAK_TP
 from kiwoom_trading.strategies.regime_plays.live import NEWHIGH_KIND
@@ -84,6 +85,8 @@ class SmallAccount:
     # ------------------------------------------------------------ 매수
     def on_signals(self, now: datetime, items) -> None:
         tm = now.time()
+        if halt.halted():                 # ⏸ 국장 매매 전부 멈춤 (2026-11-29 사용자)
+            return
         if not (OPEN <= tm < LAST_BUY) or self.ledger.open_trades() or self.bought_today():
             return
         cash = self.cash()

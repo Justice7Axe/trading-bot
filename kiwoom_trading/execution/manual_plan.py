@@ -35,6 +35,7 @@ import re
 from datetime import date, datetime, time, timedelta
 from typing import Any, Callable, Optional
 
+from kiwoom_trading.common import halt
 from kiwoom_trading.common.daily_store import PROJECT_ROOT
 from kiwoom_trading.common.krx import upper_limit
 from kiwoom_trading.execution.real import MANUAL_KIND, PLAYS, SCHEMA, tick_up
@@ -293,6 +294,12 @@ class ManualPlanRunner:
         if any(t["status"] in ("ordered", "sending") for t in trs.values()):
             return                                   # 체결 확인 전에는 다음 차수 안 봄
         if tm >= self.buy_until or not self.plan.get("enabled", True):
+            return
+        if halt.halted():                 # ⏸ 국장 매매 전부 멈춤 (2026-11-29 사용자, TRADING_HALT) — 새 매수만 멈춤, 손절·매도는 계속
+            if not self.st.get("halt_logged"):
+                logging.info("%s: %s — 새 매수 안 함 (손절·매도는 계속)", LABEL, halt.SKIP_REASON)
+                self.st["halt_logged"] = True
+                self._save()
             return
         if self.pause_fn():
             if not self.st.get("pause_logged"):
@@ -563,6 +570,12 @@ def load_runners(today: date, market, conn, notify=None, client_factory: Optiona
             if os.path.exists(state_path):
                 with open(state_path, encoding="utf-8") as f:
                     st = json.load(f)
+            held = bool(st and not st.get("done") and any(
+                t.get("status") in ("open", "ordered", "unknown") for t in st.get("tranches", {}).values()))
+            if halt.halted() and not held:   # ⏸ 멈춤 중엔 들고 있는 계획만 (정리용), 새 계획은 실행기를 만들지 않음
+                if d >= today:
+                    logging.info("수동 계획 %s: %s — 실행 안 함", os.path.basename(path), halt.SKIP_REASON)
+                continue
             if d == today:
                 picks.append((path, plan))
             elif d < today and st and not st.get("done") and any(

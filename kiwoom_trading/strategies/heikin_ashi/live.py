@@ -225,6 +225,7 @@ class HaMinuteWatcher:
         self.held = held or (lambda: [])
         self.done = set(done)                      # (코드, 봉 끝 시각)
         self.exits: dict[str, str] = {}
+        self.exits_only = False                  # ⏸ TRADING_HALT (2026-11-29 사용자): 보유 매도 판정(exits)만 하고 새 신호는 안 냄 (run_intraday 가 켬)
         self.last_k: Optional[int] = None
         self.morning_done = False
 
@@ -266,6 +267,8 @@ class HaMinuteWatcher:
             self._refresh_exits(k, f"{end:%H:%M}")
         except Exception:
             logging.exception("하이킨아시 30분 매도 판정 실패")
+        if self.exits_only:
+            return []
         gate = regime_gate(self.regime, now)
         if gate:
             logging.info("하이킨아시 30분 %s: %s — 안 삼", f"{end:%H:%M}", gate)

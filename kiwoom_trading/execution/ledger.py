@@ -19,6 +19,8 @@ from dataclasses import asdict, dataclass
 from datetime import date, datetime, time
 from typing import Callable, Optional
 
+from kiwoom_trading.common import halt
+
 COST = 0.0025
 OPEN, CLOSE = time(9, 0), time(15, 30)
 
@@ -132,6 +134,9 @@ class Ledger:
     def buy(self, now: datetime, code: str, name: str, price: float, plan: Plan, note: str = "",
             qty: Optional[int] = None, extra: str = "", quiet: bool = False) -> Optional[str]:
         """잔고 ÷ slots 만큼(정수 주) 가상 매수. 하루 종목 수가 찼거나 오늘 이미 산 종목이면 안 산다."""
+        if halt.halted():                 # ⏸ 국장 매매 전부 멈춤 (2026-11-29 사용자, TRADING_HALT) — 모든 가상 장부 새 매수 0, manage(매도)는 그대로
+            logging.info("%s·%s 가상 매수 안 함 %s — %s", self.tag, self.book, name, halt.SKIP_REASON)
+            return None
         if self.full() or self.bought_today(code):
             return None
         cash = self.cash()

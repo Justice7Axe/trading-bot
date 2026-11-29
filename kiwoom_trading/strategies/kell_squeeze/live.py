@@ -386,6 +386,7 @@ class KellMinuteWatcher:
         self.retry: set[str] = set()               # 지난날을 다 못 채운 종목
         self.today: dict[str, tuple[int, pd.DataFrame]] = {}   # 코드 → (봉 번호, 오늘 30분봉) — 같은 봉엔 다시 조회 안 함
         self.exits: dict[str, str] = {}
+        self.exits_only = False                  # ⏸ TRADING_HALT (2026-11-29 사용자): 보유 매도 판정(exits)만 하고 새 신호는 안 냄 (run_intraday 가 켬)
         self.last_k: Optional[int] = None
         self.morning_done = False
 
@@ -482,6 +483,8 @@ class KellMinuteWatcher:
             self._refresh_exits(k, f"{end:%H:%M}")
         except Exception:
             logging.exception("켈 수축 30분 매도 판정 실패")
+        if self.exits_only:
+            return []
         gate = regime_gate(self.regime, now)
         if gate:
             logging.info("켈 수축 30분 %s: %s — 안 삼", f"{end:%H:%M}", gate)

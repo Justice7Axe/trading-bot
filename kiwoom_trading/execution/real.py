@@ -43,6 +43,7 @@ from typing import Any, Callable, Optional
 from kiwoom_trading.ingestion.collectors.daily_backfill import KiwoomDailyClient, _to_int
 from kiwoom_trading.strategies.hong_limitup.live import HONG_KIND
 from kiwoom_trading.strategies.inverse.live import CODE as INVERSE_CODE, WEAK_KIND, WEAK_STOP, WEAK_TP
+from kiwoom_trading.common import halt
 from kiwoom_trading.common.krx import upper_limit
 from kiwoom_trading.strategies.after_align.live import KIND as ALIGN_KIND, STOP as ALIGN_STOP
 from kiwoom_trading.common import cafe_universe
@@ -436,6 +437,9 @@ class RealTrader:
             self.notify(f"⏭ 실전 매수 못 함 {len(skipped)}건{(' — ' + why) if why else ''}\n" + "\n".join(f"  {x}" for x in skipped[:15]))
 
     def on_signals(self, now: datetime, items) -> None:
+        if items and halt.halted():       # ⏸ 국장 매매 전부 멈춤 (2026-11-29 사용자, TRADING_HALT) — 실전 새 매수 0 (보유 매도 감시 tick 은 그대로)
+            logging.info("%s — 실전 매수 안 함 %s건", halt.SKIP_REASON, len(items))
+            return
         tm = now.time()
         cands = sorted((x for x in items if x[3].kind in self.kinds
                         and (AFTER_BUY[0] <= tm < AFTER_BUY[1] if x[3].kind in NXT_KINDS else OPEN <= tm < LAST)), key=lambda x: x[3].ts)

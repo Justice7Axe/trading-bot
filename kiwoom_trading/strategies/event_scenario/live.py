@@ -23,6 +23,7 @@ from typing import Callable, Optional
 
 import duckdb
 
+from kiwoom_trading.common import halt
 from kiwoom_trading.execution.ledger import Ledger, Plan, price_source
 
 TAG = "📅 [일정]"
@@ -185,7 +186,7 @@ class EventScenarioBooks:
             self.thread.start()
         if BUY_AT <= tm < time(15, 30):
             self._sell(now, value_top)
-        if BUY_AT <= tm <= BUY_UNTIL and self.ready and not self.bought:
+        if BUY_AT <= tm <= BUY_UNTIL and self.ready and not self.bought and not halt.halted():  # ⏸ TRADING_HALT (2026-11-29 사용자): 새 매수 판정 안 함, 매도는 그대로 (DART 공시 받기는 자료로 계속)
             self.bought = True
             self._buy(now, value_top)
         if tm >= REPORT_AT and not self.reported:
