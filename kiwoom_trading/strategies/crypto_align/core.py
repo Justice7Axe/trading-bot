@@ -24,6 +24,9 @@ from dataclasses import dataclass, field, asdict
 from kiwoom_trading.common.daily_store import PROJECT_ROOT
 
 KIND = "🪜 이평선 재정배열"
+# 2026-11-29 사용자 '모든 매매를 멈추고 SOXL 선물 가상 매매만 불장단타왕으로' → 🪜 새 진입 멈춤.
+# 들고 있던 포지션만 기존 규칙(−3% 손절·다음 날 09:00 매도)대로 정리하고, 정리·일지가 끝나면 그 심볼은 더 돌지 않음 (live.main).
+NEW_ENTRIES = False
 # 모의 매매하는 심볼 (2026-11-15 SOXLUSDT, 11-16 사용자 'MU 도 SOXL 처럼' → MUUSDT)
 SYMBOLS = ["SOXLUSDT", "MUUSDT"]
 NOTES = {
@@ -213,10 +216,13 @@ def _day(t: int) -> int:
 
 
 def replay(bars: list[Bar], st: State, forming: Bar | None = None,
-           rates: list[tuple[int, float]] | None = None) -> list[dict]:
+           rates: list[tuple[int, float]] | None = None, new_entries: bool = True) -> list[dict]:
     """st.last_t 다음 끝난 봉부터 차례로 판정. 끝난 매매 목록을 돌려주고 st 를 고친다.
-    forming(지금 만들어지는 봉)의 시가는 매수가로만 쓴다. rates = 펀딩 기록(없으면 펀딩 0)."""
+    forming(지금 만들어지는 봉)의 시가는 매수가로만 쓴다. rates = 펀딩 기록(없으면 펀딩 0).
+    new_entries=False 면 새 신호를 보지 않고(기다리던 매수도 버림) 들고 있는 포지션만 정리한다 (live 는 core.NEW_ENTRIES)."""
     rates = rates or []
+    if not new_entries:
+        st.pending = None
     closes = [b.c for b in bars]
     f, s = sma(closes, FAST), sma(closes, SLOW)
     trades: list[dict] = []
@@ -272,7 +278,7 @@ def replay(bars: list[Bar], st: State, forming: Bar | None = None,
             st.last_t = b.t
             continue
         # 보유 없음: 신호 판정
-        if i >= 1 and f[i] is not None and s[i] is not None and f[i - 1] is not None and s[i - 1] is not None:
+        if new_entries and i >= 1 and f[i] is not None and s[i] is not None and f[i - 1] is not None and s[i - 1] is not None:
             if f[i] > s[i] and f[i - 1] <= s[i - 1] and b.c > f[i]:
                 st.pending = {"signal_t": b.t}
                 st.events.append({"type": "signal", "t": b.t, "close": b.c, "fast": f[i], "slow": s[i]})

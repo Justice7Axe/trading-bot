@@ -1,6 +1,6 @@
 # 🪜 애프터 정배열
 - 출처: 사용자 아이디어 (2026-11-04 한화솔루션 1분봉 60·120선 재정배열 사례). 책·유튜버 기법 아님
-- 지금 상태: 모의 (주식) + 코인 선물판 가상 모의. 실전은 코드상 켜져 있으나 실전 전체가 꺼져 있어 안 삼 — `execution/real.py` `REAL_ON = (UP_KIND, ALIGN_KIND)`(2026-11-14 승인, 11-16 부터), 그러나 `.env.local` `KIWOOM_REAL_TRADING=off`(2026-11-15 사용자 '실전 당분간 중지'). 모의는 `execution/paper.py` `NEXT_DAY_KINDS`·`ALIGN_POOL`, 코인은 작업 `EllieTrading_CryptoAlign`
+- 지금 상태: 모의 (주식) + **코인 선물판 멈춤 (2026-11-29, 새 진입 없음 — 들고 있던 MUUSDT 1건만 11-30 09:00 기존 규칙대로 정리, 코인은 🔥 불장단타왕 SOXLUSDT 가상 매매로 바뀜 → [bulljang](../bulljang/README.md))**. 실전은 코드상 켜져 있으나 실전 전체가 꺼져 있어 안 삼 — `execution/real.py` `REAL_ON = (UP_KIND, ALIGN_KIND)`(2026-11-14 승인, 11-16 부터), 그러나 `.env.local` `KIWOOM_REAL_TRADING=off`(2026-11-15 사용자 '실전 당분간 중지'). 모의는 `execution/paper.py` `NEXT_DAY_KINDS`·`ALIGN_POOL`, 코인은 작업 `EllieTrading_CryptoAlign`
 - 원본: 스킬 `.claude/skills/after-align/SKILL.md`, 메모리 `ma120-cross-1min.md`·`crypto-align-soxl.md`, 코드 `kiwoom_trading/strategies/after_align/live.py`·`kiwoom_trading/strategies/crypto_align/`
 
 ## 1. 한 줄 요약
@@ -33,6 +33,7 @@
 - 2026-11-15 · 사용자 '실전 당분간 중지' · 실전 스위치 off, 모의·가상은 계속
 - 2026-11-15 · 사용자 '🪜 재정배열로 SOXLUSDT 모의매매' · 코인판 시작, 1배·2배, 24시간 상시, 매일 09:15 매매일지
 - 2026-11-16 · 사용자 'MU 도 SOXL 처럼' · MUUSDT 추가
+- 2026-11-29 · 사용자 '모든 매매를 멈추고 오로지 SOXL 선물 가상 매매만 불장단타왕 매매 전략으로' · 코인판 새 진입 멈춤(`crypto_align/core.py` `NEW_ENTRIES=False`), 보유분만 정리 뒤 심볼별로 멈춤
 
 ## 7. 실제 매매 결과
 - 🟢 모의(주식): 11-05~11-13 끝난 15건 중 8건 이김, 합계 +105,009원 (W45 2건 −45,049원, W46 13건 8승 +150,058원). 11-12 마지막 3건 연속 손실

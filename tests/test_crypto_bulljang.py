@@ -1,0 +1,374 @@
+"""🔥 불장단타왕 SOXLUSDT 가상 매매 — 엔진·기법 시험 (네트워크 없음, 가짜 1분봉).
+
+    python -m tests.test_crypto_bulljang        # pytest 없이
+"""
+import json
+import random
+
+from kiwoom_trading.strategies.crypto_bulljang import core, rules
+from kiwoom_trading.strategies.crypto_bulljang.rules import Rule
+
+T0 = 1_780_000_000_000 // core.DAY_MS * core.DAY_MS   # 어떤 날 00:00 UTC
+M = core.MIN_MS
+
+
+def bars_from(ohlc, vol=1.0):
+    return [core.Bar(T0 + i * M, o, h, l, c, vol) for i, (o, h, l, c) in enumerate(ohlc)]
+
+
+def flat(n, px=100.0):
+    return [(px, px, px, px)] * n
+
+
+class Stub(Rule):
+    """정해 둔 1분봉 번호에서만 신호를 내는 시험용 기법."""
+    ma_based = False
+
+    def __init__(self, code, at, sig, exit_at=None):
+        self.code, self.name, self.at_k, self.sig, self.exit_at = code, "시험", set(at), sig, exit_at or {}
+
+    def signal(self, ctx, k):
+        if k not in self.at_k:
+            return None
+        s = dict(self.sig)
+        if s.get("level") == "k":                       # 신호마다 다른 가격대 (같은 자리 규칙 피함)
+            s["level"] = 100.0 + k
+        return s
+
+    def manage(self, ctx, k, p):
+        return self.exit_at.get(k, "")
+
+
+LONG = {"side": 1, "stop": 99.0, "targets": [("px", 103.0, 1.0, "목표")], "rr_target": None, "level": 0.0, "max_hold_min": 600}
+
+
+def run(ohlc, rule, rates=None):
+    ctx = core.Context(bars_from(ohlc))
+    st = core.State(last_t=-1)
+    tr = core.replay(ctx, st, rates, rules=[rule])
+    return tr, st
+
+
+def test_entry_next_open_and_take_profit():
+    o = flat(30)
+    o[11] = (100.0, 100.2, 99.8, 100.1)
+    o[15] = (100.5, 103.5, 100.4, 103.2)
+    tr, st = run(o, Stub("T", [10], LONG))
+    t = tr[0]
+    assert t["signal_t"] == T0 + 10 * M and t["entry_t"] == T0 + 11 * M and t["entry"] == 100.0
+    assert t["exit_t"] == T0 + 15 * M and abs(t["exit"] - 103.0) < 1e-9 and t["reason"] == "익절 목표"
+    # 손절폭 1% → 1배 잔고 명목 = 잔고 × min(1, 2%/1%) = 1배, 2배 잔고 = 2배
+    assert abs(t["frac1"] - 1.0) < 1e-9 and abs(t["frac2"] - 2.0) < 1e-9
+    exp1 = 0.03 - 0.0005 - 0.0005 * 1.03
+    assert abs(t["net1"] - exp1) < 1e-9 and abs(t["net2"] - 2 * exp1) < 1e-9
+    assert abs(st.books["T"].cash[0] - 1000 * (1 + exp1)) < 1e-6
+
+
+def test_stop_first_when_both_hit_same_bar():
+    o = flat(30)
+    o[14] = (100.0, 104.0, 98.0, 100.0)       # 목표 103·손절 99 둘 다 닿음
+    tr, _ = run(o, Stub("T", [10], LONG))
+    assert tr[0]["reason"] == "손절" and abs(tr[0]["exit"] - 99.0) < 1e-9 and tr[0]["net1"] < 0
+
+
+def test_gap_stop_fills_at_open():
+    o = flat(30)
+    o[14] = (97.0, 97.5, 96.0, 97.2)          # 시가가 이미 손절선 아래
+    tr, _ = run(o, Stub("T", [10], LONG))
+    assert tr[0]["reason"] == "손절" and tr[0]["exit"] == 97.0
+
+
+def test_short_profit_and_ladder():
+    sig = {"side": -1, "stop": 101.0, "targets": rules.LADDER, "rr_target": None, "level": 0.0, "max_hold_min": 600}
+    o = flat(40)
+    o[13] = (100.0, 100.1, 98.9, 99.0)       # 1R(99) 닿음
+    o[16] = (99.0, 99.1, 96.5, 97.0)         # 2R(98)·3R(97) 닿음, 4R(96) 못 닿음
+    o[20] = (97.0, 97.1, 95.5, 96.0)         # 4R(96) 닿음
+    tr, _ = run(o, Stub("T", [10], sig))
+    t = tr[0]
+    assert t["side"] == -1 and t["reason"] == "익절 4R" and t["parts"] == "1R 25%·2R 25%·3R 25%·4R 25%"
+    assert abs(t["exit"] - 97.5) < 1e-9 and t["net1"] > 0
+
+
+def test_partial_then_stop():
+    sig = dict(LONG, targets=[("px", 101.0, 0.5, "절반"), ("px", 103.0, 0.5, "끝")])
+    o = flat(30)
+    o[13] = (100.0, 101.2, 99.9, 101.0)
+    o[16] = (100.0, 100.1, 98.5, 99.0)
+    tr, st = run(o, Stub("T", [10], sig))
+    t = tr[0]
+    assert t["reason"] == "손절" and t["parts"] == "절반 50%·손절 50%" and abs(t["exit"] - 100.0) < 1e-9
+    ev = [e["type"] for e in st.events if e["code"] == "T"]
+    assert ev == ["signal", "open", "partial", "close"]
+
+
+def test_close_based_exit_next_open_and_time_limit():
+    o = [(100.0 + i * 0.01,) * 4 for i in range(40)]
+    tr, _ = run(o, Stub("T", [10], LONG, exit_at={14: "이평선 이탈"}))
+    assert tr[0]["reason"] == "이평선 이탈" and tr[0]["exit_t"] == T0 + 15 * M and tr[0]["exit"] == o[15][0]
+    tr, _ = run(o, Stub("T", [10], dict(LONG, max_hold_min=2)))
+    # 11분 시가 진입 → 11·12분봉 2개 끝나면 13분 시가 청산 (B1 '캔들 2개')
+    assert tr[0]["exit_t"] == T0 + 13 * M and tr[0]["reason"].startswith("시간 끝")
+
+
+def test_liquidation_2x_on_gap():
+    sig = dict(LONG, stop=98.0)              # 손절폭 2% → 1배 명목 1배, 2배 명목 1배(위험 2%), 증거금 = 명목/2
+    o = flat(30)
+    o[14] = (40.0, 41.0, 39.0, 40.0)         # 청산가(100×0.505=50.5) 아래로 갭
+    tr, st = run(o, Stub("T", [10], sig))
+    t = tr[0]
+    assert t["liq2"] == 1 and "강제청산" in t["reason"]
+    assert abs(t["net1"] - (-0.6 - 0.0005 - 0.0005 * 0.4)) < 1e-9
+    assert abs(t["net2"] - (-0.5 - 0.0005)) < 1e-9          # 2배 잔고 = 증거금(명목 절반) 전부 + 진입 수수료
+    assert any(e["type"] == "liquidation" for e in st.events)
+
+
+def test_streak_halt_then_next_day():
+    n = 1440 + 60
+    o = flat(n)
+    for k in (15, 35, 55):
+        o[k] = (100.0, 100.0, 98.0, 99.0)    # 손절 3번
+    tr, st = run(o, Stub("T", [10, 25, 45, 65, 1450], dict(LONG, level="k")))
+    opens = [e["t"] for e in st.events if e["type"] == "open"]
+    assert len(tr) >= 3 and all(t["reason"] == "손절" for t in tr[:3])
+    assert T0 + 66 * M not in opens                     # 그날 4번째 신호는 안 삼
+    assert any(e["type"] == "halt" for e in st.events)
+    assert T0 + 1451 * M in opens                       # 다음 날(00:00 UTC 넘어) 다시 삼
+
+
+def test_funding_paid_while_holding():
+    o = flat(1440 + 30)
+    sig = dict(LONG, targets=[], max_hold_min=2000)
+    rates = [(T0 + 480 * M + 3, 0.001)]                  # 08:00 UTC 펀딩 0.1% (ms 어긋남도 분으로 맞춤)
+    tr, st = run(o, Stub("T", [10], sig), rates)
+    p = st.books["T"].pos
+    assert p is not None and abs(p.fund - 0.001) < 1e-12
+    assert abs(p.pnl[0] - (-0.5 - 1.0)) < 1e-9         # 진입 수수료 0.5 + 펀딩 1000×0.1%
+
+
+def test_same_spot_third_skipped():
+    o = flat(80)
+    sig = dict(LONG, level=100.0, targets=[], max_hold_min=2)
+    tr, st = run(o, Stub("T", [10, 20, 30], sig))
+    skips = [e for e in st.events if e["type"] == "skip"]
+    assert len([e for e in st.events if e["type"] == "open"]) == 2 and skips and skips[0]["why"] == "같은 자리 세 번째"
+
+
+def test_rr_filter():
+    o = flat(40)
+    sig = dict(LONG, rr_target=101.5)                   # (101.5−100)/(100−99)=1.5 < 3
+    tr, st = run(o, Stub("T", [10], sig))
+    assert not tr and st.events[0]["type"] == "skip" and st.events[0]["why"].startswith("손익비")
+
+
+def _rand_bars(n, seed=3):
+    random.seed(seed)
+    c, out = 100.0, []
+    for i in range(n):
+        o = c
+        c = max(1.0, c * (1 + random.gauss(0, 0.004) + (random.random() < 0.01) * random.choice([-0.03, 0.03])))
+        h, l = max(o, c) * (1 + abs(random.gauss(0, 0.001))), min(o, c) * (1 - abs(random.gauss(0, 0.001)))
+        v = random.lognormvariate(0, 0.6) * (8 if random.random() < 0.02 else 1)
+        out.append(core.Bar(T0 + i * M, o, h, l, c, v))
+    return out
+
+
+def test_chunked_replay_equals_full_replay():
+    """작업이 15분(또는 들쭉날쭉)마다 돌며 그동안 끝난 1분봉만 받아 재생해도 한 번에 재생한 것과 같아야 함."""
+    bars = _rand_bars(5200)
+    full_st = core.State(last_t=T0 + 2000 * M)
+    full = core.replay(core.Context(bars), full_st)
+    st = core.State(last_t=T0 + 2000 * M)
+    inc = []
+    k = 2001
+    random.seed(11)
+    while k < len(bars):
+        k = min(len(bars), k + random.choice([1, 7, 15, 15, 15, 60, 240]))
+        inc += core.replay(core.Context(bars[:k]), st)
+        st = core.State.from_json(json.loads(json.dumps(st.to_json())))     # 실행 사이 state.json 저장·읽기
+    key = lambda t: (t["code"], t["entry_t"], t["exit_t"], round(t["net1"], 10), round(t["net2"], 10))
+    assert [key(t) for t in inc] == [key(t) for t in full]
+    assert len(full) >= 5, len(full)
+    assert {k: (b.pos is None) for k, b in st.books.items()} == {k: (b.pos is None) for k, b in full_st.books.items()}
+
+
+# ── 기법별 신호 (가짜 시간봉 값을 직접 넣어 조건을 만듦) ──────────────
+N = 240 * 8
+K = N - 1                                               # 1·3·5·15·60·240분봉이 모두 끝나는 1분봉
+
+
+def ctx_flat():
+    return core.Context(bars_from(flat(N)))
+
+
+def test_rule_b1_vwma_touch_and_no_chase():
+    ctx = ctx_flat()
+    T = ctx.m1
+    j = K
+    for i in range(6):
+        T.vwma100[j - i] = 100.0
+    T.vwma100[j - 5] = 99.9
+    for i in (1, 2, 3):
+        T.c[j - i] = 100.2
+    T.l[j], T.c[j] = 100.0, 100.2
+    s = rules.B1().signal(ctx, K)
+    assert s and s["side"] == 1 and abs(s["stop"] - 99.9) < 1e-9 and s["max_hold_min"] == 2
+    T.c[j] = 100.5                                      # 선에서 0.5% 위 → 추격 금지
+    assert rules.B1().signal(ctx, K) is None
+
+
+def test_rule_b3_crash_rebound():
+    ctx = ctx_flat()
+    T = ctx.m1
+    j = K
+    T.c[j], T.c[j - 1], T.v[j] = 100.5, 99.5, 5.0
+    T.l[j - 5] = 95.0
+    T.h[j - 20] = 104.0
+    s = rules.B3().signal(ctx, K)
+    assert s and abs(s["stop"] - 95 * 0.995) < 1e-9 and s["targets"] == [("px", 104.0, 1.0, "급락 고점")]
+    assert rules.B3().manage(ctx, K, core.Position("B3", 1, 0, T0 + (K - 1) * M, 100.4, 95, [], 30, [1, 1], [1, 1])) == "못 뚫고 비빔"
+
+
+def test_rule_b4_l_shape():
+    ctx = ctx_flat()
+    T = ctx.tf[5]
+    j = ctx.at(5, K)
+    T.sma25[j], T.sma50[j], T.sma25[j - 1], T.sma50[j - 1], T.sma200[j] = 100.5, 100.4, 100.3, 100.4, 103.0
+    T.c[j] = 101.0
+    T.h[j - 40], T.v[j - 40] = 110.0, 100.0
+    s = rules.B4().signal(ctx, K)
+    assert s and abs(s["stop"] - 99.9) < 1e-9 and s["targets"][-1][1] == 103.0 and s["rr_target"] == 103.0
+
+
+def test_rule_b5_pistol_pullback():
+    ctx = ctx_flat()
+    for m in (60, 240):
+        T = ctx.tf[m]
+        j = ctx.at(m, K)
+        T.sma50[j], T.sma200[j] = 101.0, 100.0
+    T = ctx.tf[15]
+    j = ctx.at(15, K)
+    T.sma200[j] = 99.0
+    for i in range(1, 7):
+        T.c[j - i] = 100.5
+    T.l[j], T.c[j] = 100.05, 100.3
+    s = rules.B5().signal(ctx, K)
+    assert s and s["targets"] == rules.LADDER and abs(s["stop"] - 99.9) < 1e-9 and "15분봉" in s["note"]
+    ctx.tf[240].sma50[ctx.at(240, K)] = 99.0           # 4시간봉 역배열 → 안 삼
+    assert rules.B5().signal(ctx, K) is None
+
+
+def test_rule_b6_rsi_bottom():
+    ctx = ctx_flat()
+    H = ctx.tf[60]
+    j1 = ctx.at(60, K)
+    H.rsi14[j1], H.rsi14[j1 - 1], H.rsi14[j1 - 2] = 40.0, 25.0, 40.0
+    T = ctx.tf[5]
+    j = ctx.at(5, K)
+    T.sma50[j], T.sma50[j - 3], T.vwma100[j], T.sma200[j] = 100.0, 99.8, 101.0, 102.0
+    T.l[j], T.c[j] = 100.0, 100.3
+    s = rules.B6().signal(ctx, K)
+    assert s and [x[1] for x in s["targets"]] == [101.0, 102.0] and s["rr_target"] == 102.0
+    H.rsi14[j1 - 1] = 35.0
+    assert rules.B6().signal(ctx, K) is None
+
+
+def test_rule_b10_volume_burst():
+    ctx = ctx_flat()
+    T = ctx.tf[5]
+    j = ctx.at(5, K)
+    T.sma25[j], T.sma25[j - 3] = 101.0, 102.0
+    T.o[j], T.h[j], T.l[j], T.c[j], T.v[j] = 100.0, 100.0, 98.0, 99.0, 100.0
+    ctx.tf[15].sma25[ctx.at(15, K)] = 104.0
+    s = rules.B10().signal(ctx, K)
+    assert s and s["targets"][0][1] == 104.0 and abs(s["stop"] - 98 * 0.999) < 1e-9
+
+
+def test_rule_b11_capitulation_retest():
+    ctx = ctx_flat()
+    T = ctx.tf[5]
+    j = ctx.at(5, K)
+    T.c[j - 10], T.v[j - 10] = 98.0, 100.0
+    T.c[j - 3] = 100.5
+    for i in (1, 2):
+        T.l[j - i], T.c[j - i] = 100.5, 100.8
+    T.l[j], T.c[j] = 100.1, 100.4
+    s = rules.B11().signal(ctx, K)
+    assert s and s["level"] == 100.0 and abs(s["stop"] - 100.1 * 0.997) < 1e-9
+
+
+def _box(ctx):
+    H = ctx.tf[60]
+    j1 = ctx.at(60, K)
+    H.c[j1 - 5] = 106.0                                  # 몸통 박스 100~106
+    return ctx.tf[5], ctx.at(5, K)
+
+
+def test_rule_b12_box_long_and_short():
+    ctx = ctx_flat()
+    T, j = _box(ctx)
+    T.l[j], T.o[j], T.c[j] = 100.5, 100.6, 100.8
+    T.l[j - 5], T.h[j - 5], T.v[j - 5] = 100.3, 100.9, 100.0
+    T.c[j - 3] = 101.0
+    s = rules.B12().signal(ctx, K)
+    assert s and s["side"] == 1 and [x[1] for x in s["targets"]] == [103.0, 106.0] and abs(s["stop"] - 99.8) < 1e-9
+
+    ctx = ctx_flat()
+    T, j = _box(ctx)
+    T.h[j], T.o[j], T.c[j] = 105.5, 105.3, 105.0
+    T.h[j - 5], T.l[j - 5], T.v[j - 5] = 105.6, 105.0, 100.0
+    T.c[j - 3] = 104.9
+    s = rules.B12().signal(ctx, K)
+    assert s and s["side"] == -1 and [x[1] for x in s["targets"]] == [103.0, 100.0] and abs(s["stop"] - 105.6 * 1.002) < 1e-9
+
+
+def test_rule_s1_hourly_vwma_short():
+    ctx = ctx_flat()
+    H = ctx.tf[60]
+    j1 = ctx.at(60, K)
+    H.vwma100[j1 - 3] = 101.0                           # 1시간봉 32개라 VWMA100 은 직접 넣음
+    for i in range(3):
+        H.c[j1 - i], H.vwma100[j1 - i] = 99.0, 100.0
+    T = ctx.tf[5]
+    j = ctx.at(5, K)
+    T.h[j], T.o[j], T.c[j] = 99.95, 99.8, 99.5
+    s = rules.S1().signal(ctx, K)
+    assert s and s["side"] == -1 and abs(s["stop"] - 100.2) < 1e-9
+
+
+def test_rule_x1_double_break():
+    ctx = ctx_flat()
+    T = ctx.tf[5]
+    j = ctx.at(5, K)
+    T.sma50[j], T.vwma100[j], T.sma50[j - 1], T.vwma100[j - 1] = 100.2, 100.4, 100.2, 100.4
+    T.c[j], T.c[j - 1] = 100.6, 100.3
+    s = rules.X1().signal(ctx, K)
+    assert s and s["targets"] == [("R", 3, 0.5, "3R")] and abs(s["stop"] - 99.9) < 1e-9
+
+
+def test_tangled_blocks_ma_rules():
+    ctx = ctx_flat()                                     # 평평 → 5분봉 이평선 모두 100 → 꼬임
+    assert ctx.tangled(K)
+    bk = core.Book("B1")
+    why = core._filter(ctx, K, rules.B1(), {"side": 1, "stop": 99.0, "level": 100.0}, bk)
+    assert why.startswith("이평선 꼬임")
+    assert core._filter(ctx, K, rules.B12(), {"side": 1, "stop": 99.0, "level": 100.0}, bk) == ""
+
+
+def test_crypto_align_no_new_entries_but_closes_position():
+    from kiwoom_trading.strategies.crypto_align import core as ca
+    closes = [100 - i * 0.1 for i in range(130)] + [87 + i * 0.4 for i in range(120)] + [140.0] * 200
+    b = [ca.Bar(T0 + i * ca.BAR_MS, (closes[i - 1] if i else c), max(closes[i - 1] if i else c, c) + 0.01,
+                min(closes[i - 1] if i else c, c) - 0.01, c, 1.0) for i, c in enumerate(closes)]
+    assert ca.replay(b, ca.State()), "새 진입 켜면 매매 있음"
+    assert ca.replay(b, ca.State(), new_entries=False) == []
+    st = ca.State(pos=ca.Position(b[300].t, 140.0, 135.8, b[299].t, 1, 1), last_t=b[300].t, pending={"signal_t": 1})
+    tr = ca.replay(b, st, new_entries=False)
+    assert len(tr) == 1 and tr[0]["reason"] == "다음 날 09:00" and st.pos is None and st.pending is None
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("통과", name)
