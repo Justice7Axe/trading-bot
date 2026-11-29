@@ -4,6 +4,11 @@
 원본은 스킬(`buy-signals`·`stock-selection`·`trading-ops`·매매법별 스킬)이고 이 페이지는 요약+연결임. 규칙을 바꾸면 스킬과 이 페이지를 같은 PR 에서 함께 고침.
 '매매표' 대신 **'트레이딩 전략'** 이라는 말을 씀 (2026-10-25 사용자).
 
+> 🔥 **지금 도는 매매 = 🔥 불장단타왕 SOXLUSDT 가상 매매만 (2026-11-29~).** 사용자 "모든 매매를 멈추고 오로지 SOXL 선물 가상 매매만 불장단타왕 매매 전략으로 진행".
+> 바이낸스 SOXLUSDT 무기한 선물 공개 시세로 기법 10개(B1·B3·B4·B5·B6·B10·B11·B12·S1·X1)를 기법별 1,000 USDT 1배·2배 가상 장부로 돌림 (주문 없음).
+> 코드 `strategies/crypto_bulljang/`, 작업 `EllieTrading_CryptoAlign`(15분마다, 실행 때마다 놓친 1분봉을 순서대로 재생). 규칙 → [bulljang](bulljang/README.md) '🔥 SOXLUSDT 가상 매매' 절.
+> 🪜 코인 선물 재정배열(SOXLUSDT·MUUSDT)은 11-29 새 진입 멈춤 (MUUSDT 보유 1건만 기존 규칙대로 11-30 09:00 정리). 아래 표의 국장 매매 상태는 국장 쪽 변경을 따름.
+>
 > ⏸ **2026-11-29 사용자 결정: 국장 매매 전부 멈춤** — "모든 매매를 멈추고 오로지 SOXL 선물 가상 매매만 불장단타왕 매매 전략으로 진행".
 > 아래 모든 전략(실전·🟢 모의·🧾 매매별 가상 계좌·잔고 밖 가상·🟣 가상 장부·🧪 수동 실전 계획)의 **새 매수 0**. 스위치는 `.env.local` 의 `TRADING_HALT=1` (코드 `common/halt.py`).
 > 장중 스캐너는 07:50~20:00 그대로 돌며 **자료 수집만** 함 (대금·조회 순위, 장중 외인·기관·프로그램 스냅샷, 카페 종목, ☕ 👑 테마 1등 기록, 📅 DART 공시, 시장 분위기 판정 기록, 20:00 일봉·1분봉). 매매 신호 판정은 안 돎.
@@ -99,8 +104,8 @@
 | 🎯 인버스 갭 | ⏸ 멈춤(11-29 사용자) — 전에는 🟢 모의 (실험) · 🧾 | 09:00~09:05 대금 상위 200 주식 시가 갭 중앙값 ≤ −1%. 전날 코스피 −2% 이하면 안 삼 (11-09) | TIGER 인버스 시장가 | 손절 없이 15:19 | `strategies/inverse/live.py` `InverseGapWatcher` | — |
 
 그 밖에 따로 도는 것:
-- 🪜 **코인 선물 재정배열** (SOXLUSDT·MUUSDT, 15분봉 60·120선, 1,000 USDT 가상 장부, 주문 없음) — 작업 `EllieTrading_CryptoAlign`, 매매일지 `docs/journal/crypto/`. [after-align.md](after-align/README.md)
-  - 11-29 부터 진행하는 매매는 코인 SOXL 🔥 불장단타왕 가상 매매 하나뿐 (코인 쪽 규칙은 코인 작업·위키에서 따로 고침, `TRADING_HALT` 와 무관).
+- 🔥 **불장단타왕 SOXLUSDT 가상 매매** (2026-11-29~, 지금 도는 유일한 매매) — 기법별 1,000 USDT 1배·2배 가상 장부, 1분봉 재생, 작업 `EllieTrading_CryptoAlign`, 일지 `docs/journal/crypto/bulljang-SOXLUSDT-*.md`, 리포트 `data/reports/crypto_bulljang_SOXLUSDT.html`. [bulljang.md](bulljang/README.md)
+- ⏹ 🪜 **코인 선물 재정배열** (SOXLUSDT·MUUSDT, 15분봉 60·120선) — 2026-11-29 멈춤 (새 진입 없음, 들고 있던 MUUSDT 1건만 정리). [after-align.md](after-align/README.md)
 - 🧱 **저항 재시험 후보** — 2️⃣ 저항 돌파 대상 목록, 매일 20:00 텔레그램 (⏸ 11-29 멈춤 중엔 안 보냄).
 - 💰 **10만 원 가상 계좌** — 2026-10-27 사용자가 끔 (실전과 하는 일이 같음, 기록은 남음).
 
@@ -167,6 +172,7 @@
 | 11-15 | **실전 당분간 중지**, 🐢 터틀 돌파 모의, 🏄 쿨라매기 돌파 가상 장부(11-16~), 카페 두 번째·60일 범위·📕 상한가 풀림 예외 | 사용자 결정 |
 | 11-22 | **🧪 11-23 일회성 수동 인버스 3분할** 실전 (KODEX 인버스 1/3·눌림 1/3·돌파 1/3, 손절 −2%, 11-24 09:00 매도). 전역 실전은 계속 중지 | 사용자 직접 지시 |
 | 11-29 | **⏸ 국장 매매 전부 멈춤** — 실전·모의·가상 새 매수 0, 자료 수집만 계속, 보유는 원래 매도 규칙대로 정리 (`TRADING_HALT=1`, `common/halt.py`). 코인 SOXL 🔥 불장단타왕 가상 매매만 진행 | "모든 매매를 멈추고 오로지 SOXL 선물 가상 매매만 불장단타왕 매매 전략으로 진행" |
+| 11-29 | **🔥 불장단타왕 SOXLUSDT 가상 매매 시작** (기법 10개 기법별 장부·1배/2배, 1분봉 재생), 🪜 코인 재정배열 새 진입 멈춤 | 같은 사용자 결정, '코드로 옮길 수 있는 기법 전부, 기법별 장부' |
 
 ---
 
@@ -177,7 +183,8 @@
 | 📓 날마다 매매일지 (실전 한 건씩·못 산 신호·모의·가상 요약·복기 칸) | `docs/journal/YYYY-MM-DD.md` (매일 20:10, `execution/journal.py`) |
 | 주간 정리 | `docs/journal/week-YYYY-Www.md` |
 | 복기 노트 | `docs/journal/review-YYYY-MM-DD.md` (스킬 `trade-journal`) |
-| 코인 선물 매매일지 | `docs/journal/crypto/` |
+| 코인 선물 매매일지 | `docs/journal/crypto/` (🔥 불장단타왕 `bulljang-SOXLUSDT-YYYY-MM-DD.md`, 매일 09:15) |
+| 🔥 불장단타왕 가상 장부·리포트 | `data/crypto_paper/bulljang_SOXLUSDT/state.json·trades.csv`, `data/reports/crypto_bulljang_SOXLUSDT.html` |
 | 🔴 실전 성과 리포트 | 매일 15:45 텔레그램 (`execution/real_report.py`) |
 | 🟢 모의 리포트 · 🧾 매매별 가상 계좌 표 | 15:40·19:55 텔레그램 (`paper.py`) |
 | 📒 가상 장부 마감 + 🧪 실험 모의 매매 | 15:42 텔레그램 (`execution/experiment_report.py`) |
@@ -196,4 +203,5 @@
 - DART: Data Analysis, Retrieval and Transfer System, 금융감독원 전자공시
 - EMA: Exponential Moving Average, 지수 이동평균
 - USDT: Tether USD, 달러에 묶인 코인 (코인 선물 가상 장부 단위)
+- SOXL: Direxion Daily Semiconductor Bull 3X, 미국 반도체 지수를 하루 3배로 따라가는 ETF
 - ETF: Exchange Traded Fund, 상장지수펀드

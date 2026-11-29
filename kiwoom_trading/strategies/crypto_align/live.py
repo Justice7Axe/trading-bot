@@ -1,5 +1,9 @@
 """🪜 이평선 재정배열 코인 선물 모의 매매 — 한 번 실행하면 그동안 끝난 15분봉을 모두 판정한다.
 
+2026-11-29 사용자 결정: 🪜 새 진입 멈춤(core.NEW_ENTRIES=False). 들고 있던 포지션은 기존 규칙대로 정리하고
+정리·마지막 일지가 끝난 심볼은 건너뜀(stopped). 같은 작업이 이제 🔥 불장단타왕 SOXLUSDT 가상 매매
+(strategies/crypto_bulljang/live.run — 1분봉 재생)를 함께 돌린다.
+
 작업 스케줄러가 15분마다 부른다 (scripts/register_crypto_align_task.ps1).
     python -m kiwoom_trading.strategies.crypto_align.live              # core.SYMBOLS 전부 판정 + 알림 + 리포트 (+ 09시 뒤 첫 실행이면 매매일지)
     python -m kiwoom_trading.strategies.crypto_align.live --symbol MUUSDT   # 한 심볼만
@@ -95,7 +99,7 @@ def run(symbol: str, telegram: bool = True, send_report: bool = False) -> core.S
         logging.info("%s 모의 매매 시작 — %s 봉 다음부터", symbol, kst(bars[-1].t))
     if not st.journal_day:   # 일지는 모의 시작한 날(한국 09시 기준 하루)부터
         st.journal_day = (datetime.fromtimestamp(st.last_t / 1000, timezone.utc).date() - timedelta(days=1)).isoformat()
-    trades = core.replay(bars, st, forming, rates)
+    trades = core.replay(bars, st, forming, rates, new_entries=core.NEW_ENTRIES)
     if trades:
         _append_trades(symbol, trades)
     with open(state_path, "w", encoding="utf-8") as f:
@@ -139,6 +143,23 @@ def run(symbol: str, telegram: bool = True, send_report: bool = False) -> core.S
     return st
 
 
+def stopped(symbol: str, now_ms: int | None = None) -> bool:
+    """🪜 새 진입이 멈췄고, 들고 있는 포지션·대기 신호가 없고, 마지막 하루 일지까지 썼으면 True (더 돌 필요 없음)."""
+    if core.NEW_ENTRIES:
+        return False
+    path = os.path.join(core.data_dir(symbol), "state.json")
+    if not os.path.exists(path):
+        return True
+    with open(path, encoding="utf-8") as f:
+        d = json.load(f)
+    if d.get("pos") or d.get("pending"):
+        return False
+    now_ms = now_ms or int(time.time() * 1000)
+    today = datetime.fromtimestamp(now_ms / 1000, timezone.utc).date()
+    jd = d.get("journal_day") or ""
+    return bool(jd) and datetime.fromisoformat(jd).date() >= today - timedelta(days=1)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--symbol", action="append", help="여러 번 줄 수 있음. 없으면 core.SYMBOLS 전부")
@@ -154,11 +175,21 @@ def main() -> None:
                   logging.StreamHandler()])
     failed = []
     for sym in a.symbol or core.SYMBOLS:   # 한 심볼이 실패해도 다음 심볼은 돔
+        if stopped(sym):
+            logging.info("%s %s 멈춤 (11-29~, 정리 끝남)", core.KIND, sym)
+            continue
         try:
             run(sym, telegram=not a.no_telegram, send_report=a.send_report)
         except Exception:
             logging.exception("crypto_align %s 실행 실패", sym)
             failed.append(sym)
+    if not a.symbol:   # 🔥 불장단타왕 SOXLUSDT 가상 매매 (2026-11-29~) — 같은 작업에서 1분봉 재생
+        try:
+            from kiwoom_trading.strategies.crypto_bulljang import live as bulljang_live
+            bulljang_live.run(telegram=not a.no_telegram, send_report=a.send_report)
+        except Exception:
+            logging.exception("crypto_bulljang 실행 실패")
+            failed.append("bulljang")
     if failed:
         raise SystemExit(f"실패: {failed}")
 

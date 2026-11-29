@@ -28,11 +28,11 @@
 | [윤타 단타 특공대](yoonta/README.md) | 『주식 단타 특공대』 | 안 씀 |
 | [강창권 단기 트레이딩](kang/README.md) | 『주식투자 단기 트레이딩의 정석』 | 안 씀 |
 | [🏄 쿨라매기 돌파](qullamaggie/README.md) | 쿨라매기 돌파 매매 영상 | 가상 장부 |
-| [🪜 애프터 정배열](after-align/README.md) | 1분봉 60·120선 재정배열 (코인판 포함) | 모의 (실전 대상이나 스위치 꺼짐) |
+| [🪜 애프터 정배열](after-align/README.md) | 1분봉 60·120선 재정배열 (코인판 포함) | 모의 (실전 대상이나 스위치 꺼짐) · 코인판 멈춤(11-29) |
 | [🇺🇸 간밤 미국 지수](us-overnight/README.md) | 미국 지수 | 표시·기록만 |
 | [Nada 손실 관리](nada/README.md) | Nada FX | 모의 금액 줄이기 |
 | [글로벌 데이트레이더](daytrader-playbook/README.md) | 브라이트스타인 등 4인 | 접음 |
-| [🌀 불장단타왕 영상들](bulljang/README.md) | 불장단타왕 채널 | 🌀 무너지는 국면 제외 적용, 🌀 프랙탈·🪃 급락 반등 모의 |
+| [🔥 불장단타왕 (🌀·🪃 포함)](bulljang/README.md) | 불장단타왕 채널 | **🔥 SOXLUSDT 선물 가상 매매 — 지금 도는 유일한 매매 (11-29~)** · 국장 🌀·🪃 는 11-29 멈춤 |
 | [📏 변동성 돌파](larry-williams/README.md) | 래리 윌리엄스 | 모의 |
 | [🐢 터틀 돌파](turtle/README.md) | 리처드 데니스 터틀 | 모의 |
 
