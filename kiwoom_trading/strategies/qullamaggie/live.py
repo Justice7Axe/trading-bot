@@ -36,6 +36,7 @@ from typing import Callable, Optional
 import duckdb
 
 from kiwoom_trading.common.daily_store import DEFAULT_DB_PATH, PROJECT_ROOT
+from kiwoom_trading.common import halt
 from kiwoom_trading.execution.ledger import COST, Ledger, Plan, price_source
 from kiwoom_trading.ingestion.collectors.minute_collector import fetch_minute_bars
 from kiwoom_trading.strategies.kell_squeeze.live import is_etf, regime_gate
@@ -253,7 +254,8 @@ class QullaBook:
     def tick(self, now: datetime, value_top=()) -> None:
         tm = now.time()
         held = [t["code"] for t in self.open_trades()]
-        todo = [c for c in list(held) + list(self.ranks) if c not in self.ctx.info and c not in self.ctx.bad]
+        buying = not halt.halted()  # ⏸ TRADING_HALT (2026-11-29 사용자): 새 매수 판정 안 함, 매도는 그대로
+        todo = [c for c in list(held) + (list(self.ranks) if buying else []) if c not in self.ctx.info and c not in self.ctx.bad]
         if todo:
             try:
                 self.ctx.prepare(todo, self.fetch_budget, self.client)
@@ -264,7 +266,7 @@ class QullaBook:
         px = price_source(self.market, value_top)
         if SELL_START <= tm < SELL_END:
             self._sell(now, px)
-        if BUY_START <= tm <= BUY_END:
+        if buying and BUY_START <= tm <= BUY_END:
             self._buy(now, value_top, px)
         if tm >= REPORT_AT and not self.reported:
             self.reported = True

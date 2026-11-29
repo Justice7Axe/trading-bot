@@ -17,6 +17,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Callable, Optional
 
 from kiwoom_trading.common.krx import upper_limit
+from kiwoom_trading.common import halt
 from kiwoom_trading.execution.ledger import Ledger, Plan, price_source
 
 TAG = "📕 [홍인기]"
@@ -104,7 +105,7 @@ class HongAccount:
         price_of = price_source(self.market, value_top)
         for l in self.books.values():
             l.manage(now, price_of)
-        if OPEN <= tm < CLOSE and BUY_FROM <= tm <= BUY_UNTIL:
+        if OPEN <= tm < CLOSE and BUY_FROM <= tm <= BUY_UNTIL and not halt.halted():  # ⏸ TRADING_HALT (2026-11-29 사용자): 새 매수 판정 안 함, 매도는 그대로
             self._watch(now, value_top)
         if tm >= REPORT_AT and not self.reported:
             self.reported = True

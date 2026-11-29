@@ -21,6 +21,7 @@ import duckdb
 
 from kiwoom_trading.strategies.jeonhwang.rules import ScreenParams, index_zone
 from kiwoom_trading.common.daily_store import PROJECT_ROOT
+from kiwoom_trading.common import halt
 from kiwoom_trading.execution.ledger import Ledger, Plan, price_source
 
 TAG = "📘 [전황]"
@@ -128,7 +129,7 @@ class JeonhwangAccount:
         tm = now.time()
         if OPEN <= tm < CLOSE:
             self.ledger.manage(now, price_source(self.market, ()))     # 손절(−2%·20일선)·다음 날 09:00 — KRX 시세 조회
-        if BUY_AT <= tm <= BUY_UNTIL and not self.checked:
+        if BUY_AT <= tm <= BUY_UNTIL and not self.checked and not halt.halted():  # ⏸ TRADING_HALT (2026-11-29 사용자): 새 매수 판정 안 함, 매도는 그대로
             self.checked = True
             note = self._buy(now, value_top)
             self._mark(note)

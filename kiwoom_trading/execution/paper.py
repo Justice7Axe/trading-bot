@@ -40,7 +40,7 @@ from typing import Any, Callable, Optional
 
 import duckdb
 
-from kiwoom_trading.common import cafe_universe
+from kiwoom_trading.common import cafe_universe, halt
 from kiwoom_trading.common.daily_store import DEFAULT_DB_PATH, load_env
 from kiwoom_trading.ingestion.collectors.daily_backfill import KiwoomDailyClient, _to_int
 from kiwoom_trading.screener.daily_summary import _pct, _table
@@ -447,6 +447,9 @@ class PaperTrader:
     # ------------------------------------------------------------ 매수
     def on_signals(self, now: datetime, items: list[tuple[str, str, str, Signal]],
                    flow: dict[tuple[str, datetime], tuple[float, Optional[float]]]) -> None:
+        if items and halt.halted():       # ⏸ 국장 매매 전부 멈춤 (2026-11-29 사용자, TRADING_HALT) — 키움 모의·잔고 밖 가상·매매별 가상 계좌 새 매수 0, 기록도 안 남김
+            logging.info("%s — 모의·가상 매수 안 함 %s건: %s", halt.SKIP_REASON, len(items), ", ".join(f"{n} {s.kind}" for _, n, _, s in items))
+            return
         for code, name, source, s in items:
             mult = (flow.get((code, s.ts)) or (None, None))[1]
             mode = "TURTLE" if s.kind == TURTLE_KIND else "CRASH" if s.kind == CRASH_KIND else "HA_D" if s.kind == HA_D_KIND else "HA_M" if s.kind == HA_M_KIND else "VWMA" if s.kind == FRACTAL_KIND else "KELL_D" if s.kind == KELL_D_KIND else "KELL_M" if s.kind == KELL_M_KIND else "보유일" if s.kind == TRUST_KIND else "추세" if s.kind == TREND_KIND else "다음날" if s.kind in NEXT_DAY_KINDS else "보유" if s.kind == INVERSE_KIND else "목표" if s.kind in (BIGCAP_KIND, BURGER_KIND) else "차트" if s.kind in (LEADER_KIND, NINE_KIND) else "눌림" if s.kind == PULLBACK_KIND else "추적" if mult is not None and mult >= STRONG_FLOW else "기본"
@@ -941,6 +944,8 @@ class PaperTrader:
         🪃 _crash_add 처럼 가상은 기록만 합치고, 모의는 시장가 주문 뒤 수량·평균가를 추정으로 합침 (매도 때 _sell 이 계좌 보유로 다시 맞춤)."""
         if self.halted:
             return f"하루 손실 한도 -{self._loss_limit():.1%} 도달"
+        if halt.halted():                 # ⏸ 추가 매수도 새 매수 — 막히면 R3 대로 매도
+            return halt.SKIP_REASON
         morning = self._realized_today(before=hold_manage.R7_AT)
         if morning < 0:
             return f"오늘 12:00 전 실현 손실 {morning:+,.0f}원 (R7)"
@@ -1167,6 +1172,8 @@ class PaperTrader:
         units, n = st["units"] + 1, st["n"]
         if self.halted:
             why = f"하루 손실 한도 -{self._loss_limit():.1%} 도달"
+        elif halt.halted():               # ⏸ 🐢 단위 추가도 새 매수 — 손절선·최저가 이탈 매도는 그대로
+            why = halt.SKIP_REASON
         else:
             why = self._turtle_sector_skip(t.code, skip=t.id, more=units)
         add = turtle.unit_qty(price, self._turtle_unit_budget(), n, self._turtle_balance())
@@ -1401,6 +1408,15 @@ class PaperTrader:
     # ------------------------------------------------------------ 리포트
     def send_report(self, now: datetime, final: bool = True) -> None:
         """final=False: 15:40 정규장 마감 리포트, True: 19:55 최종 리포트."""
+        if halt.halted() and not self._touched_today():   # ⏸ 멈춤 중엔 정리 중인 보유(오늘 들고 있었거나 판 건)가 있을 때만 보냄
+            column = "reported" if final else "reported_close"
+            self.store.conn.execute(f"UPDATE paper_days SET {column} = true WHERE date = ?", [self.today])
+            if final:
+                self.reported = True
+            else:
+                self.reported_close = True
+            logging.info("모의투자 %s 리포트 안 보냄 — %s, 정리 중 보유 없음", "최종" if final else "정규장 마감", halt.SKIP_REASON)
+            return
         try:
             asset, _ = self.mock.account()
         except Exception:
@@ -1417,6 +1433,12 @@ class PaperTrader:
         else:
             self.reported_close = True
         logging.info("모의투자 %s 리포트 전송", "최종" if final else "정규장 마감")
+
+    def _touched_today(self) -> bool:
+        """오늘 들고 있었거나 판 모의·가상 매매가 있는가 (키움 모의 + 매매별 가상 계좌)."""
+        acct = list(self.accounts.trades) if self.accounts is not None else []
+        return any(t.status in ACTIVE or (t.sell_ts is not None and t.sell_ts.date() == self.today) or (t.buy_ts is not None and t.buy_ts.date() == self.today)
+                   for t in list(self.trades) + acct)
 
     def status_message(self) -> str:
         """'정리' 명령에 붙이는 현재 보유 현황."""

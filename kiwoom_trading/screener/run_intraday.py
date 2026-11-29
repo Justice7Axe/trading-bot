@@ -40,7 +40,7 @@ from kiwoom_trading.screener.early_watch import EarlyDetector, EarlyHit, format_
 from kiwoom_trading.screener.engine import Screener
 from kiwoom_trading.screener.market_data import KiwoomMarket
 from kiwoom_trading.execution.paper import PaperTrader, build_mock_client, mock_configured
-from kiwoom_trading.common import cafe_universe
+from kiwoom_trading.common import cafe_universe, halt
 from dataclasses import replace
 from kiwoom_trading.screener.intraday_signals import QualityConfig, Signal
 from kiwoom_trading.strategies.bigcap_flow.live import KIND as BIGCAP_KIND, BigcapFlowWatcher
@@ -377,6 +377,12 @@ LEDGER_SINK: list[str] = []          # 15:40 가상 장부 요약을 모았다�
 LEDGER_DIGEST_AT = dtime(15, 42)
 
 
+def _book_open(b) -> int:
+    """가상 장부(strategies/*/live.py)의 지금 보유 건수 — ledger 하나 또는 books 여러 개."""
+    ledgers = [b.ledger] if hasattr(b, "ledger") else list(getattr(b, "books", {}).values())
+    return sum(len(l.open_trades()) for l in ledgers)
+
+
 def _all_trades(trader, accounts_first: bool = False) -> list:
     """키움 모의 기록 + 매매별 가상 계좌 기록 (매도 판단 재료를 계좌 보유까지 같이 만들 때)."""
     if trader is None:
@@ -453,9 +459,10 @@ def run_once(screener: Screener, market: KiwoomMarket, store: ScreenerStore, tel
         try:
             store.conn.execute("CREATE TABLE IF NOT EXISTS digest_sent (date DATE PRIMARY KEY)")
             if not store.conn.execute("SELECT count(*) FROM digest_sent WHERE date = ?", [now.date()]).fetchone()[0]:
-                parts = list(LEDGER_SINK) + [build_experiment_report(store.conn, now.date())]
+                # ⏸ 멈춤 중엔 정리 중인 가상 장부 요약만 (없으면 안 보냄), 🧪 실험 모의 매매 누적은 뺌
+                parts = list(LEDGER_SINK) + ([] if halt.halted() else [build_experiment_report(store.conn, now.date())])
                 LEDGER_SINK.clear()
-                if telegram:
+                if telegram and parts:
                     send_telegram_message(_tag(f"📒 가상 장부 마감 {now:%m-%d}\n\n" + "\n\n".join(parts)))
                 store.conn.execute("INSERT INTO digest_sent VALUES (?)", [now.date()])
         except Exception:
@@ -534,7 +541,7 @@ def run_once(screener: Screener, market: KiwoomMarket, store: ScreenerStore, tel
             store.save_detection(screener.today, "intraday", now, e)
         logging.info("후보 %s → 통과 %s (신규 %s): %s", len(evaluations), len(passed), len(new),
                      ", ".join(f"{e.candidate.name}{'*' if e in new else ''}" for e in passed))
-    if new and telegram:
+    if new and telegram and not halt.halted():   # ⏸ 멈춤 중엔 포착 알림 안 함 (기록은 남김)
         body = "\n\n".join(format_evaluation(e) for e in new)
         send_telegram_message(_tag(f"⚡ 장중 포착 {now:%H:%M} ({len(new)}종목)\n\n{body}"))
 
@@ -605,6 +612,9 @@ def main() -> int:
 
     now = datetime.now(KST)
     _setup_logging(now)
+    halted = halt.halted()   # ⏸ 국장 매매 전부 멈춤 (2026-11-29 사용자, .env.local TRADING_HALT=1) — 자료 수집·이미 든 보유 정리만
+    if halted:
+        logging.info("%s — 매매 신호 판정·새 매수 끔, 자료 수집과 이미 든 보유의 매도 규칙만 돎", halt.HALT_LINE)
     if now.weekday() >= 5 and not args.force:
         logging.info("주말이라 종료")
         return 0
@@ -658,7 +668,7 @@ def main() -> int:
             logging.exception("모의투자 준비 실패 (알림만 실행)")
             if not args.no_telegram:
                 send_telegram_message("⚠️ 모의투자 준비 실패 — 오늘은 🎯 알림만 보냅니다 (로그 확인)")
-    regime = MarketRegime(screener.hist.keys(), notify=None if args.no_telegram else send_telegram_message,
+    regime = MarketRegime(screener.hist.keys(), notify=None if (args.no_telegram or halted) else send_telegram_message,   # ⏸ 멈춤 중엔 판정 기록만
                           store=store, today=now.date(), client=client)
     global _REGIME
     _REGIME = regime
@@ -756,11 +766,13 @@ def main() -> int:
         try:   # 📍 중심선 강한 돌파 — 시총 5천억·대금 10위 기준봉 몸통 가운데를 대금 실어 뚫으면 (모의, 2026-10-30 사용자)
             fired = {c for (c,) in store.conn.execute("SELECT DISTINCT code FROM buy_signals WHERE kind = ? AND date >= ? AND date < ?",
                                                        [CENTER_KIND, now.date() - timedelta(days=20), now.date()]).fetchall()}
-            dconn = duckdb.connect(DEFAULT_DB_PATH, read_only=True)
-            try:
-                cpicks = load_center_picks(dconn, client, now.date(), fired)
-            finally:
-                dconn.close()
+            cpicks = []
+            if not halted:   # ⏸ 멈춤 중엔 후보 고르기(키움 조회)를 안 함
+                dconn = duckdb.connect(DEFAULT_DB_PATH, read_only=True)
+                try:
+                    cpicks = load_center_picks(dconn, client, now.date(), fired)
+                finally:
+                    dconn.close()
             center = CenterlineWatcher(market, client, now.date(), cpicks, done={c for c, _, k in keys if k == CENTER_KIND})
             logging.info("중심선 강한 돌파 후보 %s종목: %s", len(cpicks), ", ".join(f"{p.name}({p.base_d:%m-%d}) {p.center:,.0f}" for p in cpicks) or "없음")
         except Exception:
@@ -860,15 +872,26 @@ def main() -> int:
             logging.exception("터틀 돌파 준비 실패")
     align: Optional[AfterAlignWatcher] = None
     try:   # 🪜 애프터 정배열 — 전날 애프터 +2%↑ 종목의 아침 1분봉 60·120선 골든크로스·정배열 우상향 (모의, 2026-11-04 사용자)
-        aconn = duckdb.connect(DEFAULT_DB_PATH, read_only=True)
-        try:
-            apicks = load_align_picks(aconn, client, now.date())
-        finally:
-            aconn.close()
-        align = AfterAlignWatcher(client, now.date(), apicks, done={c for c, _, k in keys if k == ALIGN_KIND})
-        logging.info("애프터 정배열 후보 %s종목: %s", len(apicks), ", ".join(f"{p.name} {p.after:+.1%}" for p in apicks) or "없음")
+        if not halted:   # ⏸ 멈춤 중엔 후보 고르기(키움 조회)를 안 함
+            aconn = duckdb.connect(DEFAULT_DB_PATH, read_only=True)
+            try:
+                apicks = load_align_picks(aconn, client, now.date())
+            finally:
+                aconn.close()
+            align = AfterAlignWatcher(client, now.date(), apicks, done={c for c, _, k in keys if k == ALIGN_KIND})
+            logging.info("애프터 정배열 후보 %s종목: %s", len(apicks), ", ".join(f"{p.name} {p.after:+.1%}" for p in apicks) or "없음")
     except Exception:
         logging.exception("애프터 정배열 준비 실패")
+    if halted:
+        # ⏸ 국장 매매 전부 멈춤 (2026-11-29 사용자): 매매 신호 판정을 돌리지 않아 조회를 줄임. 이미 든 보유의 매도에 쓰는 것
+        # (7️⃣ 20일선 이탈·R4·📈 켈 일봉 exits·🕯 일봉 exits·🐢 매도선·🌀 VWMA100 아래 목록·R2 다시 고르기)은 위에서 그대로 만들었고,
+        # 📈 켈 30분·🕯 하이킨아시 30분은 보유 매도 판정(exits)만 돌림.
+        leader = nine = burger = inverse = contra = retest = block = newhigh = reclaim = trend = center = danswer = None
+        up = weak_inv = rebreak = fractal = kell_d = ha_d = crash = vb = turtle = align = None
+        for w in (kell_m, ha_m):
+            if w is not None:
+                w.exits_only = True
+        logging.info("⏸ 매매 신호 판정 전부 끔 — 📈 켈 30분·🕯 하이킨아시 30분은 보유 매도 판정만")
     if trader is not None:
         trader.regime = regime
     real: Optional[real_inverse.RealTrader] = None
@@ -923,6 +946,11 @@ def main() -> int:
     if not args.once and not args.no_telegram:
         try:   # 📋 매일 아침 오늘의 트레이딩 전략 (2026-10-25 사용자, 하루 한 번)
             store.conn.execute("CREATE TABLE IF NOT EXISTS playbook_sent (date DATE PRIMARY KEY)")
+            if halted and not store.conn.execute("SELECT count(*) FROM playbook_sent WHERE date = ?", [now.date()]).fetchone()[0]:
+                # ⏸ 멈춤 중 아침 카드는 한 줄 위주 + 정리 중 보유 건수 (2026-11-29 사용자)
+                send_telegram_message(halt.HALT_LINE + "\n" + halt.open_line(store.conn)
+                                      + "".join("\n" + mp.card_line() for mp in manual))   # 🧪 들고 있는 수동 실전 계획만 (정리용)
+                store.conn.execute("INSERT INTO playbook_sent VALUES (?)", [now.date()])
             if not store.conn.execute("SELECT count(*) FROM playbook_sent WHERE date = ?", [now.date()]).fetchone()[0]:
                 rline = None
                 if real is not None:
@@ -1021,6 +1049,22 @@ def main() -> int:
     for b in (jh, hong, cafe, events, qulla):      # 15:40 마감 요약은 따로 보내지 않고 LEDGER_SINK 에 모아 15:42 한 통으로 (📕 상따 밖은 19:58 이라 따로)
         if b is not None:
             b.summary_sink = LEDGER_SINK
+    if halted:
+        # ⏸ 멈춤 중: 새 매수는 각 장부가 안 함(halt.halted). 보유가 남은 장부만 돌려 원래 매도 규칙대로 정리하고, 다 정리된 장부는 조용히 멈춤.
+        # ☕ 카페는 보유가 없어도 돌림 — 👑 테마 1등 기록(cafe_leader_hits)은 자료 수집이라 계속 (요약은 안 보냄)
+        kept = []
+        for label, b in books:
+            try:
+                n = _book_open(b)
+            except Exception:
+                logging.exception("%s 보유 건수 확인 실패 — 정리용으로 계속 돌림", label)
+                n = 1
+            if n or b is cafe:
+                kept.append((label, b))
+                if not n:
+                    b.summary_sink = []          # 버리는 묶음 — 정리할 게 없으면 마감 요약 안 보냄
+            logging.info("⏸ %s: 보유 %s건 → %s", label, n, "정리용으로 돌림" if n else ("👑 테마 1등 기록만" if b is cafe else "멈춤"))
+        books = tuple(kept)
     strong: Optional[StrongListWatcher] = None
     if not args.once:   # 📡 오늘의 강세 종목 — 대금·상승률 상위 (2026-10-26 사용자, 매수 없음)
         strong = StrongListWatcher(store, market, now.date(), screener.names, notify=None)   # 2026-10-27 사용자: 실전·모의·가상 매매 대상이 아닌 포착은 알림 안 함 (기록·로그만)
@@ -1074,7 +1118,7 @@ def main() -> int:
                         logging.info("오늘 데이터가 없음(휴장일로 판단, 기준일 %s) → 종료", probe[0].as_of)
                         break
                 run_once(screener, market, store, telegram=not args.no_telegram, watcher=watcher, early=early, investors=investors,
-                         themes=themes, board=board, trader=trader, leader=leader, pullback=pullback, nine=nine, bigcap=bigcap, regime=regime, inverse=inverse, contra=contra, retest=retest, up=up, block=block, newhigh=newhigh, trend=trend, surges=surges, burger=burger, weak_inv=weak_inv, rebreak=rebreak, danswer=danswer, small=small, real=real, manual=manual, reclaim=reclaim, center=center, align=align, fractal=fractal, kell_d=kell_d, kell_m=kell_m, ha_d=ha_d, ha_m=ha_m, crash=crash, vb=vb, turtle=turtle, elog=elog, dwatch=dwatch, strong=strong, books=books, leader_fn=cafe.leaders if cafe is not None else None, hold_check=hold_check)
+                         themes=themes, board=board, trader=trader, leader=leader, pullback=pullback, nine=nine, bigcap=bigcap, regime=regime, inverse=inverse, contra=contra, retest=retest, up=up, block=block, newhigh=newhigh, trend=trend, surges=surges, burger=burger, weak_inv=weak_inv, rebreak=rebreak, danswer=danswer, small=small, real=real, manual=manual, reclaim=reclaim, center=center, align=align, fractal=fractal, kell_d=kell_d, kell_m=kell_m, ha_d=ha_d, ha_m=ha_m, crash=crash, vb=vb, turtle=turtle, elog=elog, dwatch=dwatch, strong=strong, books=books, leader_fn=cafe.leaders if cafe is not None and not halted else None, hold_check=hold_check)
             except Exception:
                 logging.exception("스캔 실패 (다음 주기에 재시도)")
             if args.once:

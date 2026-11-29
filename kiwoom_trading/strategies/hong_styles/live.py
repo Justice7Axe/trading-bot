@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Callable, Optional
 
+from kiwoom_trading.common import halt
 from kiwoom_trading.execution.ledger import Ledger, Plan, price_source
 
 TAG = "📕 [홍인기·상따 밖]"
@@ -103,14 +104,15 @@ class HongStylesAccount:
         price_of = price_source(self.market, value_top)
         for l in self.books.values():
             l.manage(now, price_of)
-        if B_FROM <= tm <= B_TO or self.pending:
+        buying = not halt.halted()  # ⏸ TRADING_HALT (2026-11-29 사용자): 새 매수 판정 안 함, 매도는 그대로
+        if buying and (B_FROM <= tm <= B_TO or self.pending):
             self._breakout(now, px)
-        if B_FROM <= tm <= B_TO and self.leaders is not None:
+        if buying and B_FROM <= tm <= B_TO and self.leaders is not None:
             self._leader_breakout(now, value_top)
-        if tm >= S_AT and not self.s_done:
+        if buying and tm >= S_AT and not self.s_done:
             self.s_done = True
             self._strong_side(now)
-        if C_FROM <= tm <= C_TO:
+        if buying and C_FROM <= tm <= C_TO:
             self._after_drop(now)
         if tm >= REPORT_AT and not self.reported:
             self.reported = True

@@ -4,6 +4,7 @@
     set PYTHONPATH=. && .venv\\Scripts\\python.exe tests/test_qullamaggie.py          # pytest 없이 함수 직접 실행
 """
 import os
+os.environ["TRADING_HALT"] = "0"   # 이 시험은 매매가 도는 경우를 봄 — .env.local 의 ⏸ TRADING_HALT=1 (2026-11-29) 을 덮음
 import tempfile
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace

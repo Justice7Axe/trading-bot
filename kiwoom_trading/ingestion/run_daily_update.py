@@ -108,7 +108,13 @@ def main() -> int:
     except Exception:
         logging.exception("미국 지수 저장 실패")
 
-    if not args.no_telegram:
+    # ⏸ 국장 매매 전부 멈춤 (2026-11-29 사용자, TRADING_HALT=1): 자료 수집은 그대로, 매매 후보 리포트는 안 보내고
+    # 매매일지·성과 페이지는 그날 국장 매매(보유 정리 포함)가 없으면 '멈춤 중' 한 줄로
+    from kiwoom_trading.common import halt
+    halted = halt.halted()
+    if not args.no_telegram and halted:
+        logging.info("%s — 65기법·2️⃣ 저항 돌파 대상 리포트 안 보냄", halt.HALT_LINE)
+    if not args.no_telegram and not halted:
         try:
             from kiwoom_trading.strategies.sixty_five.report import build_report
 
@@ -162,11 +168,23 @@ def main() -> int:
     except Exception:
         logging.exception("모의투자 타점 차트 생성 실패")
 
+    quiet = False                         # ⏸ 멈춤 중이고 오늘 국장 매매(매수·매도·보유)가 하나도 없으면 True
+    if halted:
+        try:
+            act = halt.screener_activity(trading_day)
+            quiet = act == 0
+            logging.info("⏸ 오늘(%s) 국장 매매·보유 %s건 → %s", trading_day, act, "매매일지·성과 페이지 대신 '멈춤 중' 한 줄" if quiet else "그대로 만듦")
+            if quiet and not args.no_telegram:
+                send_telegram_message(f"⏸ 국장 매매 멈춤 중(사용자 11-29) — {trading_day:%m-%d} 국장 매매·보유 없음, 매매일지·성과 페이지 생략 · 자료 수집만")
+        except Exception:
+            logging.exception("⏸ 오늘 국장 매매 건수 확인 실패 — 예전처럼 만듦")
+
     # 📓 매매일지 (2026-11-06 사용자 '매매일지를 보고 복기하면서 매매 전략을 개선') — 1분봉 저장 뒤, 금요일엔 주간 묶음도
     try:
         from kiwoom_trading.execution.journal import run_daily as write_journal
 
-        write_journal(trading_day, send_tg=not args.no_telegram)
+        if not quiet:
+            write_journal(trading_day, send_tg=not args.no_telegram)
     except Exception:
         logging.exception("매매일지 작성 실패")
 
@@ -174,25 +192,28 @@ def main() -> int:
     try:
         from kiwoom_trading.execution.performance_page import write as write_performance
 
-        ppath = write_performance(trading_day)
-        if not args.no_telegram:
-            from kiwoom_trading.common.telegram import send_telegram_document
+        if not quiet:
+            ppath = write_performance(trading_day)
+            if not args.no_telegram:
+                from kiwoom_trading.common.telegram import send_telegram_document
 
-            send_telegram_document(ppath, f"📊 {trading_day:%m-%d} 운용 성과 페이지 — 받아서 브라우저로 여세요")
+                send_telegram_document(ppath, f"📊 {trading_day:%m-%d} 운용 성과 페이지 — 받아서 브라우저로 여세요")
     except Exception:
         logging.exception("운용 성과 페이지 생성 실패")
 
     # 모의투자 하루 복기 — 한도로 못 산 신호까지 같은 규칙으로 가상 매매 (1분봉 저장 뒤), paper_review 에 누적
+    # ⏸ 멈춤 중엔 안 함 (못 산 신호 가상 매매도 매매)
     try:
         from kiwoom_trading.screener.paper_review import build_review, review
         from kiwoom_trading.screener.store import ScreenerStore
 
-        store = ScreenerStore()
-        try:
-            if review(store, trading_day) and not args.no_telegram:
-                send_telegram_message(build_review(store, trading_day))
-        finally:
-            store.close()
+        if not halted:
+            store = ScreenerStore()
+            try:
+                if review(store, trading_day) and not args.no_telegram:
+                    send_telegram_message(build_review(store, trading_day))
+            finally:
+                store.close()
     except Exception:
         logging.exception("모의투자 복기 실패")
 
@@ -203,10 +224,17 @@ def main() -> int:
             if wait > 0:
                 logging.info("주간 보고서: %s 까지 %.0f분 기다림", WEEKLY_REPORT_AT.strftime("%H:%M"), wait / 60)
                 time.sleep(wait)
+            from datetime import timedelta
             from kiwoom_trading.execution.full_report import run_weekly
 
-            paths = run_weekly(now.date(), send=not args.no_telegram)
-            logging.info("주간 보고서: %s", ", ".join(paths))
+            wact = halt.screener_activity(now.date() - timedelta(days=now.weekday()), now.date()) if halted else None
+            if halted and wact == 0:      # ⏸ 이번 주 국장 매매·보유가 하나도 없으면 한 줄로
+                logging.info("주간 보고서: %s — 이번 주 국장 매매 없음, 한 줄만", halt.HALT_LINE)
+                if not args.no_telegram:
+                    send_telegram_message(f"⏸ 국장 매매 멈춤 중(사용자 11-29) — 이번 주 국장 매매·보유 없음, 주간 매매일지·성과 보고서 생략")
+            else:
+                paths = run_weekly(now.date(), send=not args.no_telegram)
+                logging.info("주간 보고서: %s", ", ".join(paths))
         except Exception:
             logging.exception("주간 보고서 생성·전송 실패")
             if not args.no_telegram:
