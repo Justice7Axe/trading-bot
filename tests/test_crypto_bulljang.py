@@ -131,9 +131,10 @@ def test_streak_halt_then_next_day():
     tr, st = run(o, Stub("T", [10, 25, 45, 65, 1450], dict(LONG, level="k")))
     opens = [e["t"] for e in st.events if e["type"] == "open"]
     assert len(tr) >= 3 and all(t["reason"] == "손절" for t in tr[:3])
-    assert T0 + 66 * M not in opens                     # 그날 4번째 신호는 안 삼
-    assert any(e["type"] == "halt" for e in st.events)
-    assert T0 + 1451 * M in opens                       # 다음 날(00:00 UTC 넘어) 다시 삼
+    # 2026-11-30 사용자 '쉬지 말고' → 연속 손절 중단 끔: 4번째 신호도 사고 halt 없음
+    assert T0 + 66 * M in opens
+    assert not any(e["type"] == "halt" for e in st.events)
+    assert T0 + 1451 * M in opens                       # 다음 날(00:00 UTC 넘어)도 삼
 
 
 def test_funding_paid_while_holding():
@@ -175,6 +176,18 @@ def _rand_bars(n, seed=3):
 
 def test_chunked_replay_equals_full_replay():
     """작업이 15분(또는 들쭉날쭉)마다 돌며 그동안 끝난 1분봉만 받아 재생해도 한 번에 재생한 것과 같아야 함."""
+    from kiwoom_trading.strategies.crypto_bulljang.rules import RULES
+    paused = {r.code: r.paused for r in RULES}
+    for r in RULES:                       # 멈춘 기법도 켜서 재생 엔진 자체를 시험
+        r.paused = False
+    try:
+        _chunked_vs_full()
+    finally:
+        for r in RULES:
+            r.paused = paused[r.code]
+
+
+def _chunked_vs_full():
     bars = _rand_bars(5200)
     full_st = core.State(last_t=T0 + 2000 * M)
     full = core.replay(core.Context(bars), full_st)
@@ -365,6 +378,26 @@ def test_crypto_align_no_new_entries_but_closes_position():
     st = ca.State(pos=ca.Position(b[300].t, 140.0, 135.8, b[299].t, 1, 1), last_t=b[300].t, pending={"signal_t": 1})
     tr = ca.replay(b, st, new_entries=False)
     assert len(tr) == 1 and tr[0]["reason"] == "다음 날 09:00" and st.pos is None and st.pending is None
+
+
+def test_paused_rule_no_new_entries_but_closes_position():
+    """멈춘 기법(paused)은 새 진입 안 함, 들고 있던 포지션은 규칙대로 청산 (2026-11-30 M3 만)."""
+    o = flat(30)
+    o[15] = (100.5, 103.5, 100.4, 103.2)
+    r = Stub("T", [10], LONG)
+    r.paused = True
+    tr, st = run(o, r)
+    assert tr == [] and st.books["T"].pos is None
+    r2 = Stub("T", [10], LONG)
+    ctx = core.Context(bars_from(o))
+    st = core.State(last_t=-1)
+    core.replay(ctx, st, rules=[r2], end_k=12)           # 11번 봉 시가에 진입
+    assert st.books["T"].pos is not None
+    r2.paused = True
+    tr = core.replay(ctx, st, rules=[r2])
+    assert len(tr) == 1 and tr[0]["reason"] == "익절 목표"
+    from kiwoom_trading.strategies.crypto_bulljang.rules import RULES
+    assert [x.code for x in RULES if not x.paused] == ["M3"]
 
 
 if __name__ == "__main__":
