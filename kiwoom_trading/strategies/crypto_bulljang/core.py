@@ -52,9 +52,10 @@ MMR = 0.005                  # 유지 증거금률 (2배 강제청산 계산)
 MIN_STOP = 0.0005            # 손절폭 0.05% 보다 좁으면 신호 버림 (잡음)
 MAX_STOP = 0.08              # 손절폭 8% 보다 넓으면 신호 버림
 MIN_RR = 3.0
-STREAK_HALT = 3
-DAY_LOSS_HALT = -0.10
-MONTH_LOSS_HALT = -0.30
+# 2026-11-30 사용자 텔레그램 'soxl 매매는 계속해줘 쉬지 말고' → 연속 손절·하루·한 달 손실 중단 끔 (예전 값: 3 · −10% · −30%)
+STREAK_HALT = 10**9
+DAY_LOSS_HALT = -1.01
+MONTH_LOSS_HALT = -1.01
 SAME_SPOT_PCT = 0.005
 SAME_SPOT_MS = 4 * 60 * MIN_MS
 TANGLE_PCT = 0.005
@@ -514,7 +515,7 @@ def replay(ctx: Context, st: State, rates: list[tuple[int, float]] | None = None
                     bk.pending_exit = why
             # 6) 봉 마감: 새 신호 (들고 있지 않고, 이 봉에서 청산하지 않았고, 중단 아님)
             if p is None and bk.pending is None and not exited and not bk.halted and bk.halt_until_month != bk.month \
-                    and bk.cash[0] > 1 and bk.cash[1] > 1:
+                    and bk.cash[0] > 1 and bk.cash[1] > 1 and not getattr(rule, "paused", False):
                 sig = rule.signal(ctx, k)
                 if sig:
                     why = _filter(ctx, k, rule, sig, bk)

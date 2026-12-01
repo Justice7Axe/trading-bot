@@ -34,6 +34,7 @@ class Rule:
     name = ""
     side_txt = "롱"
     ma_based = False
+    paused = False         # True = 새 진입 안 함 (들고 있던 포지션은 규칙대로 청산)
     summary = ""
 
     @property
@@ -430,5 +431,41 @@ class X1(Rule):
         return ""
 
 
-RULES: list[Rule] = [B1(), B3(), B4(), B5(), B6(), B10(), B11(), B12(), S1(), X1()]
+# ── M3 15분봉 25·50 골든크로스 (L) — 과거 차트에서 찾은 기법 ─────────
+class M3(Rule):
+    code, name = "M3", "15분 골든크로스"
+    summary = ("2026-11-30 SOXL 과거 차트(05-15~11-30)에서 VWMA·이평선 롱 840조합 중 고름 (research/edge_search/ma_long_1m.py, 문서 기법 아님). "
+               "15분봉 마감에 SMA25 가 SMA50 위로 넘고(직전 봉은 아래) 종가 > SMA200 & SMA200 이 20봉 전보다 높음 → 매수. "
+               "손절 최근 15분봉 10개 저점 −0.1%, 15분봉 종가 SMA50 아래면 다음 1분봉 시가 청산. 최대 14일")
+
+    def signal(self, ctx, k):
+        if not ctx.closes(15, k):
+            return None
+        T = ctx.tf[15]
+        j = ctx.at(15, k)
+        if j < 230:
+            return None
+        if not _ok(T.sma25[j], T.sma50[j], T.sma25[j - 1], T.sma50[j - 1], T.sma200[j], T.sma200[j - 20]):
+            return None
+        if not (T.sma25[j] > T.sma50[j] and T.sma25[j - 1] <= T.sma50[j - 1]
+                and T.c[j] > T.sma200[j] and T.sma200[j] > T.sma200[j - 20]):
+            return None
+        stop = min(T.l[j - 9:j + 1]) * 0.999
+        return {"side": 1, "stop": stop, "targets": [], "rr_target": None, "level": T.c[j],
+                "max_hold_min": 14 * 24 * 60, "note": "15분봉 SMA25·50 골든크로스 (200선 위·상승)"}
+
+    def manage(self, ctx, k, p):
+        if ctx.closes(15, k):
+            T = ctx.tf[15]
+            j = ctx.at(15, k)
+            if T.t[j] >= p.entry_t - 14 * 60_000 and _ok(T.sma50[j]) and T.c[j] < T.sma50[j]:
+                return "15분봉 SMA50 이탈"
+        return ""
+
+
+RULES: list[Rule] = [B1(), B3(), B4(), B5(), B6(), B10(), B11(), B12(), S1(), X1(), M3()]
+# 2026-11-30 사용자 '이제 부터는 M3 15분 골든크로스 으로만 해줘' → M3 만 새 진입. 나머지는 새 진입 멈춤, 들고 있던 포지션은 규칙대로 청산
+ACTIVE = {"M3"}
+for _r in RULES:
+    _r.paused = _r.code not in ACTIVE
 BY_CODE = {r.code: r for r in RULES}
