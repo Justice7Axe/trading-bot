@@ -6,16 +6,26 @@
 
 보내는 때 (장중 스캐너 run_intraday 가 books 와 같이 tick):
   ① 미국 프리마켓 시작(뉴욕 04:00) + 5분 = 겨울 18:05 / 서머타임 17:05 (zoneinfo America/New_York 로 계산)
-  ② 19:30 (애프터 끝 20:00 전)
+  ② 19:40 (애프터 끝 20:00 전 — 2026-12-03 19:30 → 19:40, 겹치는 시간 끝까지 보려고)
   스캐너가 늦게 켜져 두 때가 다 지났으면 늦은 것 하나만. 20:00 넘으면 안 보냄. 보낸 카드는 us_evening_cards 표(스캐너 DB)에 기록.
 기준 시각: 미국 정규장 마지막 마감(뉴욕 16:00 = 겨울 06:00 / 여름 05:00 KST). 그 뒤 등락만 봄.
 
+2026-12-03 사용자 '겹치는 시간을 최대한 집중': 18:00~20:00 은 국장 NXT 애프터(20:00 까지)와 미국 프리마켓(겨울 18:00~)이
+겹치는 유일한 때 → 시차 순위·대형주 따로 놀기·장 마감 뒤 일정 표시 추가 (모두 알림만, 매매 규칙 안 바꿈).
+
 카드 내용:
+  0. ⚠️ 국장 닫힌 뒤 큰 일정 (맨 위 한 줄, 있을 때만): 20:00 뒤 CPI·FOMC·고용·PCE 같은 큰 지표, 시총 5천억 달러↑ 또는 우리 짝 미국 종목 실적
   1. 📊 지수·시장: 나스닥100·S&P500 선물(야후 NQ=F·ES=F, 못 받으면 바이낸스 QQQ·SPY), VIX, 미 10년 금리(^TNX), 달러/원 + 방향 한 줄
   2. 🔥·🧊 종목별: 바이낸스 USDT 주식 선물(us_kr_pairs.us_symbols) 기준 마감 뒤 등락·나스닥(QQQ) 대비, 오른 8·내린 5 (레버리지는 기초 종목 표시)
-  3. 🔗 짝 미국 종목: status '확정' 짝은 늘, '후보' 짝은 ±5%↑ 만 + 🇰🇷 짝 국장 종목 정규장 등락·애프터(통합 _AL) 종가 대비
+  3. 🔗 짝 미국 종목: status '확정' 짝은 늘, '후보' 짝은 ±5%↑ 만
+  3-1. ⏱ 시차 순위 (미국 짝 ↔ 국장 짝): 확정 짝 + 미국 ±5%↑ 후보 짝, 미국 마감 뒤 등락(나스닥 대비) vs 국장 애프터(통합 _AL) 정규장 종가 대비,
+       차 = 미국 − 국장 애프터, 차 큰 순 8개 + 'KR 아직 반응 안 함' / 'KR 이미 반영' / 'US 꺾임 — 넘기기 주의' (gap_tag)
+       → 🇰🇷 나머지 짝 국장 종목은 시차 칸에 안 나온 것만 (정규장 등락 → 애프터 종가 대비)
+  3-2. 🏭 대형주 따로 놀기: SK하이닉스·삼성전자·SK스퀘어·한미반도체 애프터(정규장 종가 대비) vs 같은 15:30 뒤 나스닥100 선물·
+       미국 반도체(바이낸스 SOXX → SMH → MU 순서로 있는 것 하나가 기준, MU·SKHY·SOXL 함께 표시) → 차 ≥ 1.5%p 면 따로 놂 표시
   4. 📰 뉴스: 큰 움직임 종목 6개까지 구글 뉴스 RSS 24시간 제목 1~2개 (us_news.kind_of 재료 종류)
   5. 📅 오늘 밤: 미국 경제 지표(faireconomy 주간 달력, USD 중요·보통) 한국 시각 + 실적 발표(나스닥 API, 시총 200억 달러↑ 또는 바이낸스 종목)
+     — 20:00 전(애프터에서 대응 가능) / 🌃 국장 닫힌 뒤(대응 불가) 로 나눠 표시
   원천마다 실패하면 그 칸에 '못 받음' 한 줄만 — 카드 때문에 스캐너가 멈추면 안 됨.
 요청 한도: 바이낸스 요청 사이 0.5초↑ · 418/429 나오면 15분 멈춤, 시세는 한 번에 받는 ticker/price, 기준가는 us_bars → 없을 때만 klines 1개씩.
 구글 뉴스 1초↑ 간격.
@@ -48,13 +58,29 @@ NY = ZoneInfo("America/New_York")
 UTC = timezone.utc
 US_CLOSE, US_PRE_OPEN = time(16, 0), time(4, 0)
 PRE_DELAY = timedelta(minutes=5)
-SLOT_PRE, SLOT_LATE = "프리마켓", "19:30"
-LATE_AT, SEND_UNTIL = time(19, 30), time(20, 0)
+SLOT_PRE, SLOT_LATE = "프리마켓", "19:40"
+LATE_AT, SEND_UNTIL = time(19, 40), time(20, 0)     # SEND_UNTIL = 국장 NXT 애프터 끝
+KR_CLOSE = time(15, 30)                             # 국장 정규장 마감 (대형주 따로 놀기 기준 시각)
 TOP_UP, TOP_DOWN, NEWS_N, BIG = 8, 5, 6, 0.05
 KR_MAX = 20
 BINANCE_GAP, YAHOO_GAP, NEWS_GAP = 0.5, 0.3, 1.1
 BINANCE_BUDGET = 150.0          # 기준가 klines 받기 최대 초 (넘으면 받은 것까지만)
 MIN_CAP = 20e9                  # 실적 발표: 시총 200억 달러↑ (또는 바이낸스 종목)
+# ⏱ 시차 순위 (미국 짝 ↔ 국장 짝)
+GAP_N = 8                       # 차 큰 순 몇 줄
+GAP_PER_US = 2                  # 미국 종목 하나에 국장 짝 몇 줄까지 (한 종목이 칸을 다 차지하지 않게, 나머지는 아래 목록)
+GAP_US_BIG = 0.03               # 미국이 ±3%↑ 움직였는데
+GAP_KR_FLAT = 0.01              #   국장 애프터가 ±1% 안이면 'KR 아직 반응 안 함'
+GAP_US_TURN = -0.01             # 미국 −1%↓ 인데 국장은 오른 채(정규 + · 애프터 종가 위) → 'US 꺾임 — 넘기기 주의'
+GAP_REFLECT = 0.5               # 국장 하루(정규+애프터)가 같은 방향으로 미국 움직임의 절반↑ → 'KR 이미 반영'
+# 🏭 대형주 따로 놀기
+BIGCAPS = [("000660", "SK하이닉스"), ("005930", "삼성전자"), ("402340", "SK스퀘어"), ("042700", "한미반도체")]
+SEMI_REF = ("SOXXUSDT", "SMHUSDT", "MUUSDT")        # 앞에서부터 있는 것 하나가 미국 반도체 기준
+SEMI_SHOW = ("SOXXUSDT", "SMHUSDT", "MUUSDT", "SKHYUSDT", "SOXLUSDT")
+DECOUPLE = 0.015                # 국장 대형주 애프터 − 미국 반도체 기준 ≤ −1.5%p 국장만 약함 / ≥ +1.5%p 국장만 버팀
+# ⚠️ 국장 닫힌 뒤 큰 일정
+HIGH_KEYS = ("CPI", "FOMC", "Federal Funds Rate", "Non-Farm", "Unemployment Rate", "PCE")   # 중요(🔴) 지표 중 이 이름
+MEGA_CAP = 500e9                # 실적: 시총 5천억 달러↑ 또는 우리 짝 미국 종목
 FF_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
 FF_CACHE = os.path.join(PROJECT_ROOT, "data", "ff_calendar_thisweek.json")
 EARN_URL = "https://api.nasdaq.com/api/calendar/earnings?date={}"
@@ -121,7 +147,7 @@ def card_times(day: date) -> list[tuple[str, time]]:
 
 
 def due_slot(day: date, tm: time, sent: set) -> Optional[str]:
-    """지금 보낼 카드. 지난 때 중 가장 늦은 것 하나만 (늦게 켜져 둘 다 지났으면 19:30 만). 20:00 뒤엔 없음."""
+    """지금 보낼 카드. 지난 때 중 가장 늦은 것 하나만 (늦게 켜져 둘 다 지났으면 19:40 만). 20:00 뒤엔 없음."""
     if tm >= SEND_UNTIL:
         return None
     passed = [s for s, at in card_times(day) if tm >= at]
@@ -203,6 +229,28 @@ def ref_prices(symbols: list[str], ref: datetime) -> dict[str, float]:
             out[s] = float(k[0][4])
     for s, v in out.items():
         _REF_CACHE[(s, ref_ms)] = v
+    return out
+
+
+def binance_since(symbols: list[str], at: datetime) -> dict[str, float]:
+    """at(15분 단위) 시각 가격 = 그 시각에 끝난 15분봉 종가. 몇 종목만 (0.5초 간격), 같은 시각은 메모리 캐시."""
+    at_ms = int(at.timestamp() * 1000)
+    bar_t = at_ms - 900_000
+    out = {}
+    for s in symbols:
+        if (s, -at_ms) in _REF_CACHE:
+            out[s] = _REF_CACHE[(s, -at_ms)]
+            continue
+        _time.sleep(BINANCE_GAP)
+        try:
+            k = _binance(f"klines?symbol={s}&interval=15m&startTime={bar_t}&limit=1")
+        except Exception as e:
+            if _time.monotonic() < _BANNED_UNTIL:
+                break
+            logging.warning("저녁 미국 카드: %s 15:30 가격 실패 %s", s, e)
+            continue
+        if k and int(k[0][0]) == bar_t:
+            out[s] = _REF_CACHE[(s, -at_ms)] = float(k[0][4])
     return out
 
 
@@ -410,6 +458,89 @@ def load_pairs() -> dict[str, list]:
     return out
 
 
+def gap_tag(us: float, kr_chg: Optional[float], kr_after: float) -> str:
+    """⏱ 시차 표시. us = 미국 마감 뒤 등락, kr_chg = 국장 정규장 등락, kr_after = 애프터 정규장 종가 대비."""
+    chg = kr_chg or 0.0
+    day = (1 + chg) * (1 + kr_after) - 1            # 국장 하루 전체 (정규 + 애프터) — 미국 마감 뒤 움직임은 국장 낮에도 반영될 수 있음
+    if us <= GAP_US_TURN and chg > 0 and kr_after >= 0:
+        return "US 꺾임 — 넘기기 주의"
+    if abs(us) >= GAP_KR_FLAT and us * day > 0 and abs(day) >= GAP_REFLECT * abs(us):
+        return "KR 이미 반영"
+    if abs(us) >= GAP_US_BIG and abs(kr_after) < GAP_KR_FLAT:
+        return "KR 아직 반응 안 함"
+    return ""
+
+
+def gap_rows(data: dict) -> list[dict]:
+    """⏱ 시차 순위: 확정 짝 + 미국 ±5%↑ 후보 짝. 차 = 미국 − 국장 애프터, 절댓값 큰 순 GAP_N 개."""
+    moves = data.get("moves") or {}
+    q = moves.get(P.INDEX, 0.0)
+    kind = {s: k for s, _, _, k in data.get("pair_rows") or []}
+    out = []
+    for k in data.get("kr") or []:
+        us = moves.get(k["us"])
+        if us is None or k.get("after") is None:
+            continue
+        if kind.get(k["us"]) != "확정" and abs(us) < BIG:
+            continue
+        out.append({**k, "us_chg": us, "vs_q": us - q, "gap": us - k["after"], "kind": kind.get(k["us"], ""),
+                    "tag": gap_tag(us, k.get("chg"), k["after"])})
+    picked, per = [], {}
+    for r in sorted(out, key=lambda r: -abs(r["gap"])):
+        if per.get(r["us"], 0) < GAP_PER_US:
+            per[r["us"]] = per.get(r["us"], 0) + 1
+            picked.append(r)
+    return picked[:GAP_N]
+
+
+def semi_ref(semi: dict) -> tuple[Optional[str], Optional[float]]:
+    for s in SEMI_REF:
+        if s in semi:
+            return s, semi[s]
+    return None, None
+
+
+def decouple_tag(kr_after: Optional[float], ref: Optional[float]) -> str:
+    if kr_after is None or ref is None:
+        return ""
+    d = kr_after - ref
+    if d <= -DECOUPLE:
+        return "국장만 약함 (나스닥·반도체는 그대로)"
+    if d >= DECOUPLE:
+        return "국장만 버팀 (미국 반도체 밀림)"
+    return ""
+
+
+def night_items(data: dict) -> list[dict]:
+    """📅 오늘 밤 일정 한 줄씩 (경제 지표 + 실적), 한국 시각과 20:00(국장 닫힘) 뒤인지. 실적 시간 미정은 at=None."""
+    now = data["now"]
+    close = datetime.combine(now.date(), SEND_UNTIL, KST)
+    pairs = data.get("pairs") or {}
+    out = []
+    for e in data.get("events") or []:
+        fx = " · ".join(x for x in (f"예상 {e['forecast']}" if e["forecast"] else "", f"이전 {e['previous']}" if e["previous"] else "") if x)
+        big = e["impact"] == "High" and any(k.lower() in e["title"].lower() for k in HIGH_KEYS)
+        out.append({"at": e["at"], "text": f"{e['at']:%H:%M} {'🔴' if e['impact'] == 'High' else '🟠'} {e['ko']}" + (f" ({fx})" if fx else ""),
+                    "short": f"{e['at']:%H:%M} {e['ko']}", "big": big, "event": True})
+    ea = data.get("earnings") or []
+    d0 = data.get("earn_day") or now.astimezone(NY).date()
+    when_at = {"장 전": datetime.combine(d0, time(7, 0), NY).astimezone(KST), "장 뒤": datetime.combine(d0, time(16, 5), NY).astimezone(KST)}
+    for when in ("장 전", "장 뒤", "시간 미정"):
+        xs = [e for e in ea if e["when"] == when][:8]
+        if not xs:
+            continue
+        at = when_at.get(when)
+        span = "" if at is None else (f" {at:%H}~{(at + timedelta(hours=2)):%H}시" if when == "장 전" else f" {at:%H}시 무렵")
+        nm = [f"{e['symbol']}{'(' + KO[e['symbol']] + ')' if e['symbol'] in KO else ''}" for e in xs]
+        bigs = [n for e, n in zip(xs, nm) if e["cap"] >= MEGA_CAP or f"{e['symbol']}USDT" in pairs]
+        out.append({"at": at, "text": f"실적 {when}{span}: " + ", ".join(nm),
+                    "short": (f"{at:%H:%M} " + "·".join(bigs) + " 실적") if at and bigs else "", "big": bool(at and bigs),
+                    "event": False})
+    for x in out:
+        x["after_close"] = x["at"] is not None and x["at"] >= close
+    return sorted(out, key=lambda x: (x["at"] is None, x["at"] or close))
+
+
 # ------------------------------------------------------------------ 모으기 (네트워크, 스캐너에선 뒤쪽 스레드)
 def gather(now: datetime, pairs: Optional[dict] = None) -> dict:
     ref = last_us_close(now)
@@ -427,6 +558,7 @@ def gather(now: datetime, pairs: Optional[dict] = None) -> dict:
     try:
         syms = universe()
         now_px = binance_prices(syms)
+        data["_px"] = now_px
         ref_px = ref_prices(syms, ref)
         moves = {s: now_px[s] / ref_px[s] - 1 for s in syms if s in now_px and ref_px.get(s)}
         data["binance_n"] = (len(syms), len(moves))
@@ -456,6 +588,23 @@ def gather(now: datetime, pairs: Optional[dict] = None) -> dict:
         data["news"] = fetch_news(picks[:NEWS_N], now) if picks else {}
     except Exception as e:
         data["news"], data["errors"]["news"] = {}, str(e)
+    # 🏭 대형주 따로 놀기: 국장 정규장 마감(15:30) 뒤 미국 반도체·나스닥 움직임 (국장 애프터와 같은 시간대)
+    kr_close = datetime.combine(now.date(), KR_CLOSE, KST)
+    data["kr_close"] = kr_close
+    if now > kr_close:
+        try:
+            syms = [s for s in SEMI_SHOW + (P.INDEX,) if s in set(_UNIVERSE["syms"])]
+            now_px = data.get("_px") or (binance_prices(syms) if syms else {})
+            base = binance_since(syms, kr_close)
+            data["semi"] = {s: now_px[s] / base[s] - 1 for s in syms if s in now_px and base.get(s)}
+        except Exception as e:
+            data["semi"], data["errors"]["semi"] = {}, str(e)
+        try:
+            v = yahoo_since("NQ=F", kr_close)
+            data["nq_kr"] = None if not v or v["stale"] else v["chg"]
+        except Exception as e:
+            data["nq_kr"] = None
+            logging.warning("저녁 미국 카드: 야후 NQ=F 15:30 뒤 실패 %s", e)
     try:
         data["events"] = fetch_calendar(now)
     except Exception as e:
@@ -496,6 +645,34 @@ def add_kr(data: dict, market, value_top=()) -> None:
             logging.warning("저녁 미국 카드: %s 시세 실패 %s", code, e)
 
 
+def add_bigcaps(data: dict, market, value_top=()) -> None:
+    """🏭 대형주 애프터(정규장 종가 대비). 짝 칸에서 이미 받은 종목은 다시 안 받음. 키움 시세 — 본 스레드."""
+    data["bigcap"] = []
+    if market is None:
+        return
+    have = {k["code"]: k for k in data.get("kr") or []}
+    rank = {r.code: r for r in value_top or ()}
+    for code, name in BIGCAPS:
+        try:
+            if code in have:
+                k = have[code]
+                data["bigcap"].append({"code": code, "name": name, "chg": k["chg"], "after": k["after"]})
+                continue
+            r = rank.get(code)
+            if r is not None and r.price and r.change_rate is not None:
+                close, chg = float(r.price), r.change_rate
+            else:
+                q = market.quote(code, integrated=False)
+                if not q or not q.price:
+                    continue
+                close, chg = float(q.price), (q.price / q.base_price - 1) if q.base_price else None
+            a = market.quote(code, integrated=True)
+            data["bigcap"].append({"code": code, "name": name, "chg": chg,
+                                   "after": (a.price / close - 1) if a and a.price and close else None})
+        except Exception as e:
+            logging.warning("저녁 미국 카드: 대형주 %s 시세 실패 %s", code, e)
+
+
 # ------------------------------------------------------------------ 글
 def _p(x: Optional[float]) -> str:
     return "—" if x is None else f"{x * 100:+.1f}%"
@@ -514,6 +691,10 @@ def compose(data: dict, slot: str = "") -> str:
     err = data.get("errors", {})
     L = [f"{TAG} {now:%m-%d %H:%M}" + (f" ({slot})" if slot else ""),
          f"기준: 미국 정규장 마감 {ref.astimezone(KST):%m-%d %H:%M} 뒤 · {phase} (뉴욕 {ny:%H:%M}, 프리마켓 시작 {pre:%H:%M})"]
+    night = night_items(data)
+    big_night = [x["short"] for x in night if x["after_close"] and x["big"]]
+    if big_night:
+        L.append("⚠️ 국장 닫힌 뒤 큰 일정: " + " · ".join(big_night))
     ix = data.get("indexes") or {}
     nq, es = (ix.get("나스닥100 선물") or {}).get("chg"), (ix.get("S&P500 선물") or {}).get("chg")
     qqq = (data.get("moves") or {}).get(P.INDEX)
@@ -562,13 +743,37 @@ def compose(data: dict, slot: str = "") -> str:
     elif err.get("pairs"):
         L.append("\n🔗 짝 — 못 받음")
     kr = data.get("kr")
-    if kr:
-        L.append("\n🇰🇷 짝 국장 종목 (정규장 등락 → 애프터 종가 대비)")
-        for k in kr:
+    gaps = gap_rows(data)
+    if gaps:
+        L.append("\n⏱ 미국 짝 ↔ 국장 짝 시차 (미국 마감 뒤·나스닥 대비 ↔ 국장 정규·애프터, 차 = 미국 − 애프터)")
+        icon = {"KR 아직 반응 안 함": "🟢", "KR 이미 반영": "✔️", "US 꺾임 — 넘기기 주의": "⚠️"}
+        for g in gaps:
+            L.append(f" {icon.get(g['tag'], '·')} {g['us'].removesuffix('USDT')} {_p(g['us_chg'])}({g['vs_q'] * 100:+.1f}%p) ↔ {g['name']} "
+                     f"정규 {_p(g['chg'])}·애프터 {_p(g['after'])} | 차 {g['gap'] * 100:+.1f}%p" + (f" {g['tag']}" if g["tag"] else ""))
+    in_gap = {g["code"] for g in gaps}
+    rest = [k for k in kr or [] if k["code"] not in in_gap and k["code"] not in dict(BIGCAPS)]   # 대형주는 🏭 칸에
+    if rest:
+        L.append(f"\n🇰🇷 {'나머지 ' if gaps else ''}짝 국장 종목 (정규장 등락 → 애프터 종가 대비)")
+        for k in rest:
             mark = "" if k["after"] is None else (" ✅지킴" if k["after"] >= 0 else " ⚠️종가 아래")
             L.append(f" {k['name']} 정규 {_p(k['chg'])} → 애프터 {_p(k['after'])}{mark} ({k['us'].removesuffix('USDT')} {_p(moves.get(k['us']))})")
-    elif rows:
+    elif rows and not kr:
         L.append(f"\n🇰🇷 짝 국장 종목 — 못 받음 ({err.get('kr', '시세 없음')})")
+    # 🏭 대형주 따로 놀기
+    bc, semi = data.get("bigcap"), data.get("semi") or {}
+    if bc is not None or semi:
+        rs, rv = semi_ref(semi)
+        L.append(f"\n🏭 대형주 따로 놀기 (15:30 정규장 마감 뒤, 미국 반도체 기준 {rs.removesuffix('USDT') if rs else '없음'})")
+        us_l = [f"나스닥100 선물 {_p(data.get('nq_kr'))}"] if data.get("nq_kr") is not None else (
+            [f"QQQ {_p(semi[P.INDEX])}"] if P.INDEX in semi else [])
+        us_l += [f"{s.removesuffix('USDT')} {_p(semi[s])}" for s in SEMI_SHOW if s in semi]
+        L.append(" 미국: " + (" · ".join(us_l) if us_l else f"못 받음 ({err.get('semi', '자료 없음')[:40]})"))
+        if not bc:
+            L.append(f" 국장: 못 받음 ({err.get('kr', '시세 없음')})")
+        for b in bc or []:
+            t = decouple_tag(b["after"], rv)
+            d = "" if b["after"] is None or rv is None else f" ({(b['after'] - rv) * 100:+.1f}%p)"
+            L.append(f" {'⚠️ ' if t else ''}{b['name']} 정규 {_p(b['chg'])}·애프터 {_p(b['after'])}{d}" + (f" {t}" if t else ""))
     news = data.get("news") or {}
     L.append("\n📰 뉴스 (24시간, 구글 뉴스)")
     if not news and err.get("news"):
@@ -583,29 +788,27 @@ def compose(data: dict, slot: str = "") -> str:
     if not news and not err.get("news"):
         L.append(" 볼 종목 없음")
     L.append("\n📅 오늘 밤 (한국 시각)")
-    ev = data.get("events")
     if err.get("events"):
         L.append(" 경제 지표 못 받음")
-    elif not ev:
+    elif not data.get("events"):
         L.append(" 경제 지표: 중요·보통 일정 없음")
-    else:
-        for e in ev[:10]:
-            fx = " · ".join(x for x in (f"예상 {e['forecast']}" if e["forecast"] else "", f"이전 {e['previous']}" if e["previous"] else "") if x)
-            L.append(f" {e['at']:%H:%M} {'🔴' if e['impact'] == 'High' else '🟠'} {e['ko']}" + (f" ({fx})" if fx else ""))
-    ea = data.get("earnings")
     if err.get("earnings"):
         L.append(" 실적 발표 못 받음")
-    elif ea:
-        d0 = data.get("earn_day") or ny.date()
-        pre_a = datetime.combine(d0, time(7, 0), NY).astimezone(KST)
-        post_a = datetime.combine(d0, time(16, 5), NY).astimezone(KST)
-        for when, at in (("장 전", f"{pre_a:%H}~{pre_a.hour + 2}시"), ("장 뒤", f"{post_a:%H}시 무렵"), ("시간 미정", "")):
-            xs = [e for e in ea if e["when"] == when][:8]
-            if xs:
-                L.append(f" 실적 {when}{' ' + at if at else ''}: " + ", ".join(
-                    f"{e['symbol']}{'(' + KO[e['symbol']] + ')' if e['symbol'] in KO else ''}" for e in xs))
-    elif ea is not None:
+    elif data.get("earnings") is not None and not data.get("earnings"):
         L.append(f" 실적: {data.get('earn_day', '')} 큰 회사 발표 없음")
+    ev_n = 0
+    for head, xs in ((" 20:00 전 (애프터에서 대응 가능)", [x for x in night if x["at"] is not None and not x["after_close"]]),
+                     (" 🌃 국장 닫힌 뒤 — 대응 불가", [x for x in night if x["after_close"]]),
+                     (" 시간 미정", [x for x in night if x["at"] is None])):
+        if not xs:
+            continue
+        L.append(head)
+        for x in xs:
+            if x["event"]:
+                ev_n += 1
+                if ev_n > 10:
+                    continue
+            L.append(f"  {x['text']}")
     return "\n".join(L)
 
 
@@ -617,7 +820,8 @@ def record(conn, day: date, slot: str, data: dict, text: str) -> None:
     keep = {"indexes": ix, "qqq": (data.get("moves") or {}).get(P.INDEX), "up": data.get("up"), "down": data.get("down"),
             "pairs": [(s, m, kind) for s, m, _, kind in data.get("pair_rows") or []], "kr": data.get("kr"),
             "news": data.get("news"), "events": data.get("events"), "earnings": data.get("earnings"), "errors": data.get("errors"),
-            "moves": data.get("moves")}
+            "moves": data.get("moves"), "gaps": gap_rows(data), "bigcap": data.get("bigcap"), "semi": data.get("semi"),
+            "nq_kr": data.get("nq_kr")}
     conn.execute("INSERT OR REPLACE INTO us_evening_cards VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                  [day, slot, data["now"].replace(tzinfo=None), data["ref"].astimezone(KST).replace(tzinfo=None),
                   direction(nq, es), nq, es, json.dumps(keep, ensure_ascii=False, default=str), text])
@@ -677,6 +881,10 @@ class UsEveningCard:
             add_kr(data, self.market, value_top)
         except Exception:
             logging.exception("저녁 미국 카드: 국장 시세 실패")
+        try:
+            add_bigcaps(data, self.market, value_top)
+        except Exception:
+            logging.exception("저녁 미국 카드: 대형주 시세 실패")
         text = compose(data, slot)
         try:
             record(self.conn, self.today, slot, data, text)
@@ -707,5 +915,6 @@ if __name__ == "__main__":
         except Exception as e:
             logging.warning("키움 연결 실패 %s", e)
     add_kr(data, mkt)
+    add_bigcaps(data, mkt)
     print(compose(data, "시험"))
     print(f"\n[걸린 시간 {_time.monotonic() - t0:.0f}초 · 못 받은 원천: {data.get('errors') or '없음'}]")
