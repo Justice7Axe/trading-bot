@@ -75,6 +75,7 @@ from kiwoom_trading.execution.experiment_report import build as build_experiment
 from kiwoom_trading.strategies.cafe_leader.live import KIND as CAFE_KIND, STOP as CAFE_STOP, CafeLeaderWatcher, load_cafe_context
 from kiwoom_trading.strategies.hong_styles.live import HongStylesAccount, load_hs_context
 from kiwoom_trading.strategies.event_scenario.live import TRUST_KIND, EventScenarioBooks, load_event_context
+from kiwoom_trading.strategies.after_grind.live import AfterGrindBook
 from kiwoom_trading.strategies.qullamaggie.live import QullaBook, QullaContext, rank_universe as qulla_rank
 from kiwoom_trading.screener.market_regime import MarketRegime
 from kiwoom_trading.screener.surge_groups import SurgeGroups
@@ -1065,6 +1066,13 @@ def main() -> int:
                     b.summary_sink = []          # 버리는 묶음 — 정리할 게 없으면 마감 요약 안 보냄
             logging.info("⏸ %s: 보유 %s건 → %s", label, n, "정리용으로 돌림" if n else ("👑 테마 1등 기록만" if b is cafe else "멈춤"))
         books = tuple(kept)
+    if not args.once:
+        try:   # 🌙 애프터 꾸준 상승 가상 장부 (2026-12-03 사용자 '비나텍 12-01 같은 종목 … 다 해줘', 주문 없음) — ⏸ 멈춤 중에도 돎
+            grind = AfterGrindBook(store, market, now.date(), screener.hist.keys(), notify=None if args.no_telegram else send_telegram_message)
+            books = books + (("🌙 애프터 꾸준 상승", grind),)
+            logging.info("애프터 꾸준 상승 장부: 보유 %s건, 잔고 %s원", len(grind.open_trades()), f"{grind.cash():,.0f}")
+        except Exception:
+            logging.exception("애프터 꾸준 상승 장부 준비 실패")
     strong: Optional[StrongListWatcher] = None
     if not args.once:   # 📡 오늘의 강세 종목 — 대금·상승률 상위 (2026-10-26 사용자, 매수 없음)
         strong = StrongListWatcher(store, market, now.date(), screener.names, notify=None)   # 2026-10-27 사용자: 실전·모의·가상 매매 대상이 아닌 포착은 알림 안 함 (기록·로그만)

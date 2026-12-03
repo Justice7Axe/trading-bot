@@ -91,7 +91,8 @@ class Ledger:
     """장부 하나. 같은 표를 여러 장부가 함께 쓴다 (book 칸으로 구분)."""
 
     def __init__(self, conn, book: str, tag: str, today: date, start_cash: float = 10_000_000, slots: int = 3,
-                 notify: Optional[Callable[[str], object]] = None, cost_of: Optional[Callable[[str], float]] = None) -> None:
+                 notify: Optional[Callable[[str], object]] = None, cost_of: Optional[Callable[[str], float]] = None,
+                 ignore_halt: bool = False) -> None:
         self.conn = conn
         self.book = book
         self.tag = tag
@@ -100,6 +101,7 @@ class Ledger:
         self.slots = slots
         self.notify = notify or (lambda text: None)
         self.cost_of = cost_of or (lambda code: COST)     # 왕복 비용 (ETF 0.05% 등 장부별로)
+        self.ignore_halt = ignore_halt                    # True = ⏸ TRADING_HALT 중에도 가상 매수 (사용자가 따로 켠 장부만)
         self.conn.execute(SCHEMA)
 
     # ------------------------------------------------------------ 상태
@@ -134,7 +136,7 @@ class Ledger:
     def buy(self, now: datetime, code: str, name: str, price: float, plan: Plan, note: str = "",
             qty: Optional[int] = None, extra: str = "", quiet: bool = False) -> Optional[str]:
         """잔고 ÷ slots 만큼(정수 주) 가상 매수. 하루 종목 수가 찼거나 오늘 이미 산 종목이면 안 산다."""
-        if halt.halted():                 # ⏸ 국장 매매 전부 멈춤 (2026-11-29 사용자, TRADING_HALT) — 모든 가상 장부 새 매수 0, manage(매도)는 그대로
+        if halt.halted() and not self.ignore_halt:   # ⏸ 국장 매매 전부 멈춤 (2026-11-29 사용자, TRADING_HALT) — 모든 가상 장부 새 매수 0, manage(매도)는 그대로
             logging.info("%s·%s 가상 매수 안 함 %s — %s", self.tag, self.book, name, halt.SKIP_REASON)
             return None
         if self.full() or self.bought_today(code):
