@@ -33,7 +33,7 @@
 | [Nada 손실 관리](nada/README.md) | Nada FX | 모의 금액 줄이기 |
 | [글로벌 데이트레이더](daytrader-playbook/README.md) | 브라이트스타인 등 4인 | 접음 |
 | [🔥 불장단타왕 (🌀·🪃 포함)](bulljang/README.md) | 불장단타왕 채널 | **🔥 SOXLUSDT 선물 가상 매매 — 지금 도는 유일한 매매 (11-29~)** · 국장 🌀·🪃 는 11-29 멈춤 |
-| [🎒 만쥬·모카 (수급단타왕)](manju/README.md) | 만쥬 채널 영상 | 정리만 함 (2026-12-03), 매매 반영은 결정 전 |
+| [🎒 만쥬·모카 (수급단타왕)](manju/README.md) | 만쥬 채널 영상 | **국장 매매 기준 관점 (12-03 사용자)** · 스킬 manju, 자동 장부 없음 |
 | [📏 변동성 돌파](larry-williams/README.md) | 래리 윌리엄스 | 모의 |
 | [🐢 터틀 돌파](turtle/README.md) | 리처드 데니스 터틀 | 모의 |
 

@@ -1086,7 +1086,7 @@ def main() -> int:
         except Exception:
             logging.exception("미국 짝 종가배팅 준비 실패")
         try:   # 🇺🇸 저녁 미국 카드 (2026-12-03 사용자 '저녁 프리장 때 참고할 미국 시장·뉴스 루틴 디테일하게') — 알림·기록만, 매매 없음.
-               # 미국 프리마켓 시작+5분(겨울 18:05·서머타임 17:05)·19:30 두 번. 받기는 뒤쪽 스레드 → 스캔을 안 막음. ⏸ 멈춤 중에도 돎
+               # 미국 프리마켓 시작+5분(겨울 18:05·서머타임 17:05)·19:40 두 번 (12-03 사용자 '겹치는 시간 최대한 집중' → 시차 순위·대형주 따로 놀기·장 마감 뒤 일정). 받기는 뒤쪽 스레드 → 스캔을 안 막음. ⏸ 멈춤 중에도 돎
             from kiwoom_trading.common.us_evening import UsEveningCard
             books = books + (("🇺🇸 저녁 미국 카드", UsEveningCard(store, market, now.date(),
                                                                notify=None if args.no_telegram else send_telegram_message)),)
