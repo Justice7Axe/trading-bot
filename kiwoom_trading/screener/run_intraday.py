@@ -76,6 +76,7 @@ from kiwoom_trading.strategies.cafe_leader.live import KIND as CAFE_KIND, STOP a
 from kiwoom_trading.strategies.hong_styles.live import HongStylesAccount, load_hs_context
 from kiwoom_trading.strategies.event_scenario.live import TRUST_KIND, EventScenarioBooks, load_event_context
 from kiwoom_trading.strategies.after_grind.live import AfterGrindBook
+from kiwoom_trading.strategies.us_couple.live import UsCoupleBook
 from kiwoom_trading.strategies.qullamaggie.live import QullaBook, QullaContext, rank_universe as qulla_rank
 from kiwoom_trading.screener.market_regime import MarketRegime
 from kiwoom_trading.screener.surge_groups import SurgeGroups
@@ -1073,6 +1074,17 @@ def main() -> int:
             logging.info("애프터 꾸준 상승 장부: 보유 %s건, 잔고 %s원", len(grind.open_trades()), f"{grind.cash():,.0f}")
         except Exception:
             logging.exception("애프터 꾸준 상승 장부 준비 실패")
+        try:   # 🔗 미국 짝 종가배팅 가상 장부 (2026-12-03 사용자 '미국 주식이 전날 상승하면 커플링된 한국 종목을 종가 베팅', 주문 없음) — ⏸ 멈춤 중에도 돎
+            import duckdb as _dd
+            from kiwoom_trading.common.daily_store import DEFAULT_DB_PATH as _DB
+            _c = _dd.connect(_DB, read_only=True)
+            _prev = _c.execute("SELECT max(date) FROM daily_ohlcv WHERE code = '005930' AND date < ?", [now.date()]).fetchone()[0]
+            _c.close()
+            couple = UsCoupleBook(store, market, now.date(), _prev, notify=None if args.no_telegram else send_telegram_message)
+            books = books + (("🔗 미국 짝 종가배팅", couple),)
+            logging.info("미국 짝 종가배팅: 전 거래일 %s, 짝 미국 종목 %s개, 보유 %s건", _prev, len(couple.pairs), len(couple.open_trades()))
+        except Exception:
+            logging.exception("미국 짝 종가배팅 준비 실패")
     strong: Optional[StrongListWatcher] = None
     if not args.once:   # 📡 오늘의 강세 종목 — 대금·상승률 상위 (2026-10-26 사용자, 매수 없음)
         strong = StrongListWatcher(store, market, now.date(), screener.names, notify=None)   # 2026-10-27 사용자: 실전·모의·가상 매매 대상이 아닌 포착은 알림 안 함 (기록·로그만)
