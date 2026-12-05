@@ -77,6 +77,7 @@ from kiwoom_trading.strategies.hong_styles.live import HongStylesAccount, load_h
 from kiwoom_trading.strategies.event_scenario.live import TRUST_KIND, EventScenarioBooks, load_event_context
 from kiwoom_trading.strategies.after_grind.live import AfterGrindBook
 from kiwoom_trading.strategies.us_couple.live import UsCoupleBook
+from kiwoom_trading.strategies.flow_after_dip.live import FlowAfterDipBook
 from kiwoom_trading.strategies.qullamaggie.live import QullaBook, QullaContext, rank_universe as qulla_rank
 from kiwoom_trading.screener.market_regime import MarketRegime
 from kiwoom_trading.screener.surge_groups import SurgeGroups
@@ -1127,6 +1128,13 @@ def main() -> int:
             logging.info("미국 짝 종가배팅: 전 거래일 %s, 짝 미국 종목 %s개, 보유 %s건", _prev, len(couple.pairs), len(couple.open_trades()))
         except Exception:
             logging.exception("미국 짝 종가배팅 준비 실패")
+        try:   # 🫳 수급 애프터 눌림 종배 가상 장부 (2026-12-05 사용자 '돌림', 주문 없음) — 15:36 통합 대금 보통주 30위·1천억↑ 후보,
+               # 19:50~19:58 첫 확인에서 외인+기관 순매수(ka10066 확정치, 못 받으면 잠정치) & 애프터 ≤ 종가 −0.5% 면 가상 매수, 다음 날 09:00 매도. ⏸ 멈춤 중에도 돎
+            dip = FlowAfterDipBook(store, market, now.date(), screener.hist.keys(), notify=None if args.no_telegram else send_telegram_message)
+            books = books + (("🫳 수급 애프터 눌림 종배", dip),)
+            logging.info("수급 애프터 눌림 종배 장부: 보유 %s건, 잔고 %s원", len(dip.open_trades()), f"{dip.cash():,.0f}")
+        except Exception:
+            logging.exception("수급 애프터 눌림 종배 장부 준비 실패")
         try:   # 🇺🇸 저녁 미국 카드 (2026-12-03 사용자 '저녁 프리장 때 참고할 미국 시장·뉴스 루틴 디테일하게') — 알림·기록만, 매매 없음.
                # 미국 프리마켓 시작+5분(겨울 18:05·서머타임 17:05)·19:40 두 번 (12-03 사용자 '겹치는 시간 최대한 집중' → 시차 순위·대형주 따로 놀기·장 마감 뒤 일정). 받기는 뒤쪽 스레드 → 스캔을 안 막음. ⏸ 멈춤 중에도 돎
             from kiwoom_trading.common.us_evening import UsEveningCard
