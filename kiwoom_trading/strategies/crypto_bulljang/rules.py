@@ -463,9 +463,57 @@ class M3(Rule):
         return ""
 
 
-RULES: list[Rule] = [B1(), B3(), B4(), B5(), B6(), B10(), B11(), B12(), S1(), X1(), M3()]
+# ── V1·V2 15분봉 VWMA100 돌파 (롱·숏 따로 장부) — 2026-12-05 사용자 '15분봉 VWMA100 돌파 가상 매매 붙여줘' ──
+V_STOP = 0.02    # 안전 손절 (정의): 신호 종가에서 2% — 1배 장부는 잔고 전부(위험 2%÷손절 2%), 2배 장부도 1배만큼 들어감
+
+
+class V1(Rule):
+    code, name = "V1", "15분 VWMA100 돌파 롱"
+    side = 1
+    summary = ("불장단타왕 '가장 많이 쓰는 지표' VWMA100 을 15분봉에 씀 (research/vwma100_soxl). 15분봉 마감 종가가 VWMA100 위로 넘으면"
+               "(직전 봉 종가는 선 아래·같음) 다음 1분봉 시가 매수. 15분봉 종가가 VWMA100 아래로 내려가면 다음 1분봉 시가 청산. "
+               "안전 손절 신호 종가 −2%(정의), 최대 14일")
+
+    def _cross(self, ctx, k):
+        if not ctx.closes(15, k):
+            return 0
+        T = ctx.tf[15]
+        j = ctx.at(15, k)
+        if j < 101 or not _ok(T.vwma100[j], T.vwma100[j - 1]):
+            return 0
+        if T.c[j - 1] <= T.vwma100[j - 1] and T.c[j] > T.vwma100[j]:
+            return 1
+        if T.c[j - 1] >= T.vwma100[j - 1] and T.c[j] < T.vwma100[j]:
+            return -1
+        return 0
+
+    def signal(self, ctx, k):
+        if self._cross(ctx, k) != self.side:
+            return None
+        T = ctx.tf[15]
+        j = ctx.at(15, k)
+        c = T.c[j]
+        return {"side": self.side, "stop": c * (1 - self.side * V_STOP), "targets": [], "rr_target": None,
+                "level": T.vwma100[j], "max_hold_min": 14 * 24 * 60,
+                "note": f"15분봉 VWMA100 {T.vwma100[j]:,.3f} {'위로' if self.side > 0 else '아래로'} 돌파"}
+
+    def manage(self, ctx, k, p):
+        if self._cross(ctx, k) == -self.side:
+            return f"15분봉 VWMA100 {'아래로' if self.side > 0 else '위로'} 되돌아옴"
+        return ""
+
+
+class V2(V1):
+    code, name, side_txt = "V2", "15분 VWMA100 돌파 숏", "숏"
+    side = -1
+    summary = ("V1 의 거꾸로: 15분봉 마감 종가가 VWMA100 아래로 내려가면 다음 1분봉 시가 숏, 위로 되돌아오면 청산. "
+               "안전 손절 신호 종가 +2%(정의), 최대 14일")
+
+
+RULES: list[Rule] = [B1(), B3(), B4(), B5(), B6(), B10(), B11(), B12(), S1(), X1(), M3(), V1(), V2()]
 # 2026-11-30 사용자 '이제 부터는 M3 15분 골든크로스 으로만 해줘' → M3 만 새 진입. 나머지는 새 진입 멈춤, 들고 있던 포지션은 규칙대로 청산
-ACTIVE = {"M3"}
+# 2026-12-05 사용자 "15분봉 VWMA100 돌파 가상 매매 붙여줘" → V1·V2 추가
+ACTIVE = {"M3", "V1", "V2"}
 for _r in RULES:
     _r.paused = _r.code not in ACTIVE
 BY_CODE = {r.code: r for r in RULES}
