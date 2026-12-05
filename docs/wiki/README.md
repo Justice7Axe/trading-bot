@@ -34,6 +34,7 @@
 | [글로벌 데이트레이더](daytrader-playbook/README.md) | 브라이트스타인 등 4인 | 접음 |
 | [🔥 불장단타왕 (🌀·🪃 포함)](bulljang/README.md) | 불장단타왕 채널 | **🔥 SOXLUSDT 선물 가상 매매 — 지금 도는 유일한 매매 (11-29~)** · 국장 🌀·🪃 는 11-29 멈춤 |
 | [🎒 만쥬·모카 (수급단타왕)](manju/README.md) | 만쥬 채널 영상 | **국장 매매 기준 관점 (12-03 사용자)** · 스킬 manju, 자동 장부 없음 |
+| [🧊 침착해](chimchakhae/README.md) | 만쥬 채널 출연 영상 | 스킬 chimchakhae 체크리스트 (12-05 사용자, 만쥬와 구분) · 수급 주도주 종배·단기 스윙, 자동 장부 없음 |
 | [📏 변동성 돌파](larry-williams/README.md) | 래리 윌리엄스 | 모의 |
 | [🐢 터틀 돌파](turtle/README.md) | 리처드 데니스 터틀 | 모의 |
 
