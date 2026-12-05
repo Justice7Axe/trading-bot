@@ -1,7 +1,8 @@
 # ☕ 카페 테마 대장
 
 - 출처: 불개미&홍인기 주식넘버원 카페 프레스티지 매매일지, 회원 '수학은직관력' 2026-10-26 [로보티즈, 루닛] (사용자 제공 PDF)
-- 지금 상태: **가상 장부 + 모의**, 실전은 꺼짐 — 가상 장부 '카페 대장'(`strategies/cafe_leader/live.py`)이 살 때 `run_intraday.cafe_trade` 가 모의(`execution/paper.py`)로 넘김. 실전은 `execution/real.py` `REAL_ON = (1️⃣ 상승장 장 초, 🪜 애프터 정배열)` 밖이라 `REAL_OFF` (2026-10-30 '☕는 실전에서 빼자', 2026-11-14 실전 범위 좁힘)
+- 지금 상태: **⏹ 접음 (2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘')** — 실제 기록 합계 손실(가상 장부 55건 −1,363,215원 · 모의·실전 10건 −96,155원). 가상 장부·모의·🧾 새 매수 0, 체크리스트 판정(`_scan`)도 안 돎. 👑 테마 1등 기록·`leaders()` 는 자료로 계속 → [retired](../retired.md)
+- 접기 전 상태: **가상 장부 + 모의**, 실전은 꺼짐 — 가상 장부 '카페 대장'(`strategies/cafe_leader/live.py`)이 살 때 `run_intraday.cafe_trade` 가 모의(`execution/paper.py`)로 넘김. 실전은 `execution/real.py` `REAL_ON = (1️⃣ 상승장 장 초, 🪜 애프터 정배열)` 밖이라 `REAL_OFF` (2026-10-30 '☕는 실전에서 빼자', 2026-11-14 실전 범위 좁힘)
 - 원본: 스킬 `.claude/skills/cafe-leader/SKILL.md`, 코드 `kiwoom_trading/strategies/cafe_leader/live.py`·`backtest.py`, `execution/strict_select.py`(모의 엄격 선정), 메모리 `hong-cafe-method.md`·`cafe-universe.md`
 
 ## 1. 한 줄 요약

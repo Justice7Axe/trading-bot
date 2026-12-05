@@ -40,7 +40,7 @@ from kiwoom_trading.screener.early_watch import EarlyDetector, EarlyHit, format_
 from kiwoom_trading.screener.engine import Screener
 from kiwoom_trading.screener.market_data import KiwoomMarket
 from kiwoom_trading.execution.paper import PaperTrader, build_mock_client, mock_configured
-from kiwoom_trading.common import cafe_universe, halt
+from kiwoom_trading.common import cafe_universe, halt, retired
 from dataclasses import replace
 from kiwoom_trading.screener.intraday_signals import QualityConfig, Signal
 from kiwoom_trading.strategies.bigcap_flow.live import KIND as BIGCAP_KIND, BigcapFlowWatcher
@@ -894,6 +894,27 @@ def main() -> int:
             if w is not None:
                 w.exits_only = True
         logging.info("⏸ 매매 신호 판정 전부 끔 — 📈 켈 30분·🕯 하이킨아시 30분은 보유 매도 판정만")
+    # ⏹ 2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘': 접은 매매(common/retired.py)의 신호 판정은 돌리지 않음 (조회 줄이고 알림 없음).
+    # 새 매수는 paper·real·ledger 가 같은 목록으로 한 번 더 막음. 보유 매도에 쓰는 것은 남김:
+    #  · 🐢 터틀 돌파 감시는 계속 돎 — 보유 종목 매도선(10·20일 최저가) 빈 날 채우기를 이어서 함. 새 돌파 신호는 모의·🧾 가 안 받음(단위 추가도 안 함)
+    #  · 📈 켈 수축 30분·🕯 하이킨아시 30분은 보유 매도 판정(exits)만 (🕯 30분봉 캐시도 켈 30분 감시가 받음)
+    off = [retired.RETIRED_KINDS[k] for k in (LEADER_KIND, NINE_KIND, INVERSE_KIND, CONTRA_KIND, RETEST_KIND, NEWHIGH_KIND, REBREAK_KIND, RECLAIM_KIND, CRASH_KIND)
+           if retired.kind_retired(k)]
+    leader = None if retired.kind_retired(LEADER_KIND) else leader
+    nine = None if retired.kind_retired(NINE_KIND) else nine
+    inverse = None if retired.kind_retired(INVERSE_KIND) else inverse
+    contra = None if retired.kind_retired(CONTRA_KIND) else contra
+    retest = None if retired.kind_retired(RETEST_KIND) else retest
+    newhigh = None if retired.kind_retired(NEWHIGH_KIND) else newhigh
+    rebreak = None if retired.kind_retired(REBREAK_KIND) else rebreak      # 🌙 종가 재돌파 '해당 없음'·18시 정리 알림도 안 보냄
+    reclaim = None if retired.kind_retired(RECLAIM_KIND) else reclaim
+    crash = None if retired.kind_retired(CRASH_KIND) else crash
+    for kind, w in ((KELL_M_KIND, kell_m), (HA_M_KIND, ha_m)):
+        if retired.kind_retired(kind) and w is not None:
+            w.exits_only = True
+            off.append(retired.RETIRED_KINDS[kind] + "(보유 매도 판정만)")
+    if off:
+        logging.info("⏹ 접은 매매 신호 판정 끔 (%s): %s · 🐢 터틀 돌파는 보유 매도선용으로 감시만", retired.DECIDED, ", ".join(off))
     if trader is not None:
         trader.regime = regime
     real: Optional[real_inverse.RealTrader] = None
@@ -1051,6 +1072,27 @@ def main() -> int:
     for b in (jh, hong, cafe, events, qulla):      # 15:40 마감 요약은 따로 보내지 않고 LEDGER_SINK 에 모아 15:42 한 통으로 (📕 상따 밖은 19:58 이라 따로)
         if b is not None:
             b.summary_sink = LEDGER_SINK
+    # ⏹ 2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘': 장부 전체가 접힌 것(☕ 카페 테마 대장·🏄 쿨라매기 돌파)은 보유가 남았을 때만 정리용으로 돌림.
+    # ☕ 카페는 보유가 없어도 돌림 — 👑 테마 1등 기록·leaders()(📕 상따 밖 돌파·대장이 씀)는 자료라 계속, 마감 요약만 안 보냄
+    retired_books = {id(b) for b in (cafe, qulla) if b is not None and all(retired.book_retired(l.book) for l in
+                                                                                 ([b.ledger] if hasattr(b, "ledger") else list(b.books.values())))}
+    if retired_books:
+        kept = []
+        for label, b in books:
+            if id(b) not in retired_books:
+                kept.append((label, b))
+                continue
+            try:
+                n = _book_open(b)
+            except Exception:
+                logging.exception("%s 보유 건수 확인 실패 — 정리용으로 계속 돌림", label)
+                n = 1
+            if n or b is cafe:
+                kept.append((label, b))
+                if not n:
+                    b.summary_sink = []
+            logging.info("⏹ %s 접음: 보유 %s건 → %s", label, n, "정리용으로 돌림" if n else ("👑 테마 1등 기록만" if b is cafe else "안 돌림"))
+        books = tuple(kept)
     if halted:
         # ⏸ 멈춤 중: 새 매수는 각 장부가 안 함(halt.halted). 보유가 남은 장부만 돌려 원래 매도 규칙대로 정리하고, 다 정리된 장부는 조용히 멈춤.
         # ☕ 카페는 보유가 없어도 돌림 — 👑 테마 1등 기록(cafe_leader_hits)은 자료 수집이라 계속 (요약은 안 보냄)

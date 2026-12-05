@@ -1,7 +1,8 @@
 # 🌙 종가 재돌파 (종가배팅)
 
 - 출처: 우리 종가배팅 검증(2026-10-25) + 디앤서(이진호) 『실전 시황 트레이딩』 인터뷰 영상의 종가배팅 규칙
-- 지금 상태: **모의(가상 체결)만, 실전 꺼짐**
+- 지금 상태: **🌙 종가 재돌파 ⏹ 접음 (2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘')** — 모의 34건 합계 −136,271원. 감시(`ClosingRebreakWatcher`)도 안 돌리고 '해당 없음'·18시 알림 안 보냄. 🌙 애프터 꾸준 상승 가상 장부(12-03~)는 그대로 → [retired](../retired.md)
+- 접기 전 상태: **모의(가상 체결)만, 실전 꺼짐**
   - 모의: `execution/paper.py` `OVERNIGHT_VIRTUAL = (REBREAK_KIND,)` — 키움 모의 서버는 애프터장 주문이 안 돼 가상으로 사고 다음 날 09:00 정규장 시세로 가상 매도
   - 실전: 2026-10-30 추가(전날 시총 20조↑만, `execution/strict_select.py` `REBREAK_MCAP = 2e13`) → 2026-11-16부터 `execution/real.py` `REAL_ON = (UP_KIND, ALIGN_KIND)` 밖이라 `REAL_OFF`, 실전 스위치도 `KIWOOM_REAL_TRADING=off`(2026-11-15)
   - 매매별 가상 계좌(`paper_account_trades`, 100만 원)에도 같은 신호가 기록됨 (2026-11-14~)

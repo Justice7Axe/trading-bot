@@ -18,6 +18,9 @@ from kiwoom_trading.screener.intraday_signals import Signal
 from kiwoom_trading.screener.store import ScreenerStore
 from kiwoom_trading.strategies.regime_plays.live import BLOCK_KIND
 from kiwoom_trading.strategies.resistance_retest.live import RETEST_KIND
+from kiwoom_trading.common import retired
+
+retired.clear_for_tests()   # 2026-12-05 접은 매매(2️⃣·☕·🏄·🐢·📕 상따 밖 등)도 코드는 남음 → 이 파일은 규칙 자체를 시험하므로 목록을 비우고 돌림 (막히는지는 tests/test_retired.py)
 
 DAY = date(2026, 11, 16)
 

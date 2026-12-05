@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Callable, Optional
 
-from kiwoom_trading.common import halt
+from kiwoom_trading.common import halt, retired
 from kiwoom_trading.execution.ledger import Ledger, Plan, price_source
 
 TAG = "📕 [홍인기·상따 밖]"
@@ -105,14 +105,15 @@ class HongStylesAccount:
         for l in self.books.values():
             l.manage(now, price_of)
         buying = not halt.halted()  # ⏸ TRADING_HALT (2026-11-29 사용자): 새 매수 판정 안 함, 매도는 그대로
-        if buying and (B_FROM <= tm <= B_TO or self.pending):
+        # ⏹ 2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘': '돌파'·'강한 쪽'·'애프터 급락' 장부는 접음 (판정 안 함, 보유 매도는 위 manage 그대로). '돌파·대장' 은 기록이 없어 그대로 둠
+        if buying and not retired.book_retired("돌파") and (B_FROM <= tm <= B_TO or self.pending):
             self._breakout(now, px)
         if buying and B_FROM <= tm <= B_TO and self.leaders is not None:
             self._leader_breakout(now, value_top)
-        if buying and tm >= S_AT and not self.s_done:
+        if buying and not retired.book_retired("강한 쪽") and tm >= S_AT and not self.s_done:
             self.s_done = True
             self._strong_side(now)
-        if buying and C_FROM <= tm <= C_TO:
+        if buying and not retired.book_retired("애프터 급락") and C_FROM <= tm <= C_TO:
             self._after_drop(now)
         if tm >= REPORT_AT and not self.reported:
             self.reported = True

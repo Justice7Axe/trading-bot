@@ -1,7 +1,8 @@
 # 📕 상한가 풀림 (홍인기 매매일지)
 
 - 출처: 네이버 프리미엄 '불개미&홍인기 주식넘버원' ▶ 홍인기(대왕개미) 매매일지 복기노트 (2025-11 ~ 2026-10, 221일·566건)
-- 지금 상태: **가상 장부만** (실전 꺼짐, 모의 계좌 주문 없음) — 가상 장부 '수급 확인'·'수급 없이'(`strategies/hong_limitup/live.py`), 상따 밖 가상 장부 4개(`strategies/hong_styles/live.py`). 실전은 `execution/real.py` `REAL_ON = (1️⃣ 상승장 장 초, 🪜 애프터 정배열)` 밖이라 `REAL_OFF` (2026-11-14 사용자 승인, 11-16 부터). 모의 계좌(`execution/paper.py`)에는 📕 종류가 없음
+- 지금 상태 (2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘'): 📕 상한가 풀림 **'수급 확인' 장부만 남김**. '수급 없이' 장부(22건 −215,065원)·실전으로 넘기던 이름 없는 📕(2건 −2,962원)·상따 밖 '강한 쪽'(−524,008원)·'돌파'(−377,666원)·'애프터 급락'(−111,353원)은 ⏹ 접음 (새 매수 0). 상따 밖 '돌파·대장' 은 기록이 없어 그대로 → [retired](../retired.md)
+- 접기 전 상태: **가상 장부만** (실전 꺼짐, 모의 계좌 주문 없음) — 가상 장부 '수급 확인'·'수급 없이'(`strategies/hong_limitup/live.py`), 상따 밖 가상 장부 4개(`strategies/hong_styles/live.py`). 실전은 `execution/real.py` `REAL_ON = (1️⃣ 상승장 장 초, 🪜 애프터 정배열)` 밖이라 `REAL_OFF` (2026-11-14 사용자 승인, 11-16 부터). 모의 계좌(`execution/paper.py`)에는 📕 종류가 없음
 - 원본: 스킬 `.claude/skills/hong/SKILL.md`, 코드 `kiwoom_trading/strategies/hong_limitup/rules.py`·`live.py`·`backtest.py`, `strategies/hong_styles/live.py`·`backtest.py`, 자료 `data/hong/`, 메모리 `hong-cafe-method.md`·`real-trading.md`·`cafe-universe.md`
 
 ## 1. 한 줄 요약

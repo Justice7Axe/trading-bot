@@ -40,7 +40,7 @@ import duckdb
 
 from kiwoom_trading.common.krx import upper_limit
 from kiwoom_trading.common.leader import theme_leaders
-from kiwoom_trading.common import halt
+from kiwoom_trading.common import halt, retired
 from kiwoom_trading.execution.ledger import Ledger, Plan, price_source
 from kiwoom_trading.common.daily_store import PROJECT_ROOT
 from kiwoom_trading.ingestion.collectors.minute_collector import fetch_minute_bars
@@ -244,8 +244,8 @@ class CafeLeaderWatcher:
         tm = now.time()
         if OPEN <= tm < CLOSE:
             self._manage(now, value_top)
-        if START <= tm <= (datetime.combine(self.today, LAST_BUY) + timedelta(minutes=PULL_BARS)).time() and self.ctx.stocks and not halt.halted():  # ⏸ TRADING_HALT (2026-11-29 사용자): 새 매수 판정 안 함, 매도는 그대로 (👑 테마 1등 기록은 자료로 계속)
-            self._scan(now, value_top)
+        if START <= tm <= (datetime.combine(self.today, LAST_BUY) + timedelta(minutes=PULL_BARS)).time() and self.ctx.stocks and not halt.halted() and not retired.book_retired(BOOK):  # ⏸ TRADING_HALT (2026-11-29 사용자): 새 매수 판정 안 함, 매도는 그대로 (👑 테마 1등 기록은 자료로 계속)
+            self._scan(now, value_top)    # ⏹ 2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘': ☕ 카페 테마 대장은 접음 — 체크리스트·매수 판정 안 함, 보유 매도·👑 테마 1등 기록·leaders() 는 그대로
         if TOP_START <= tm <= TOP_END and self.ctx.stocks:
             try:
                 self._capture_tops(now, value_top)

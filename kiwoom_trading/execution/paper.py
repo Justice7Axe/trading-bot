@@ -40,7 +40,7 @@ from typing import Any, Callable, Optional
 
 import duckdb
 
-from kiwoom_trading.common import cafe_universe, halt
+from kiwoom_trading.common import cafe_universe, halt, retired
 from kiwoom_trading.common.daily_store import DEFAULT_DB_PATH, load_env
 from kiwoom_trading.ingestion.collectors.daily_backfill import KiwoomDailyClient, _to_int
 from kiwoom_trading.screener.daily_summary import _pct, _table
@@ -447,6 +447,8 @@ class PaperTrader:
     # ------------------------------------------------------------ 매수
     def on_signals(self, now: datetime, items: list[tuple[str, str, str, Signal]],
                    flow: dict[tuple[str, datetime], tuple[float, Optional[float]]]) -> None:
+        # ⏹ 2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘' — 접은 매매 신호는 키움 모의·잔고 밖 가상·🧾 매매별 가상 계좌 모두 새 매수 안 함 (보유 매도는 그대로)
+        items = retired.drop(items, "모의·가상")
         if items and halt.halted():       # ⏸ 국장 매매 전부 멈춤 (2026-11-29 사용자, TRADING_HALT) — 키움 모의·잔고 밖 가상·매매별 가상 계좌 새 매수 0, 기록도 안 남김
             logging.info("%s — 모의·가상 매수 안 함 %s건: %s", halt.SKIP_REASON, len(items), ", ".join(f"{n} {s.kind}" for _, n, _, s in items))
             return
@@ -946,6 +948,8 @@ class PaperTrader:
             return f"하루 손실 한도 -{self._loss_limit():.1%} 도달"
         if halt.halted():                 # ⏸ 추가 매수도 새 매수 — 막히면 R3 대로 매도
             return halt.SKIP_REASON
+        if retired.kind_retired(t.kind):  # ⏹ 2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘' — 접은 매매는 추가 매수도 안 함 (막히면 R3 대로 매도)
+            return retired.SKIP_REASON
         morning = self._realized_today(before=hold_manage.R7_AT)
         if morning < 0:
             return f"오늘 12:00 전 실현 손실 {morning:+,.0f}원 (R7)"
@@ -1174,6 +1178,8 @@ class PaperTrader:
             why = f"하루 손실 한도 -{self._loss_limit():.1%} 도달"
         elif halt.halted():               # ⏸ 🐢 단위 추가도 새 매수 — 손절선·최저가 이탈 매도는 그대로
             why = halt.SKIP_REASON
+        elif retired.kind_retired(t.kind):   # ⏹ 2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘' — 🐢 터틀 돌파는 접음: 단위 추가 안 함, 손절선·최저가 이탈 매도는 그대로
+            why = retired.SKIP_REASON
         else:
             why = self._turtle_sector_skip(t.code, skip=t.id, more=units)
         add = turtle.unit_qty(price, self._turtle_unit_budget(), n, self._turtle_balance())
