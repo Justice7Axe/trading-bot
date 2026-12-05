@@ -36,7 +36,7 @@ from typing import Callable, Optional
 import duckdb
 
 from kiwoom_trading.common.daily_store import DEFAULT_DB_PATH, PROJECT_ROOT
-from kiwoom_trading.common import halt
+from kiwoom_trading.common import halt, retired
 from kiwoom_trading.execution.ledger import COST, Ledger, Plan, price_source
 from kiwoom_trading.ingestion.collectors.minute_collector import fetch_minute_bars
 from kiwoom_trading.strategies.kell_squeeze.live import is_etf, regime_gate
@@ -254,7 +254,7 @@ class QullaBook:
     def tick(self, now: datetime, value_top=()) -> None:
         tm = now.time()
         held = [t["code"] for t in self.open_trades()]
-        buying = not halt.halted()  # ⏸ TRADING_HALT (2026-11-29 사용자): 새 매수 판정 안 함, 매도는 그대로
+        buying = not halt.halted() and not retired.book_retired(BOOK)  # ⏸ TRADING_HALT (2026-11-29 사용자): 새 매수 판정 안 함, 매도는 그대로 · ⏹ 2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘': 🏄 쿨라매기 돌파는 접음
         todo = [c for c in list(held) + (list(self.ranks) if buying else []) if c not in self.ctx.info and c not in self.ctx.bad]
         if todo:
             try:

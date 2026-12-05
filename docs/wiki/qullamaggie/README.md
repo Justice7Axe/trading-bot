@@ -1,6 +1,7 @@
 # 🏄 쿨라매기 돌파
 - 출처: 크리스티안 쿨라매기(Kristjan Qullamaggie) '돌파 매매', 손절봇 영상 「700만원 → 1,400억 만든 스웨덴 트레이더의 매매법」(2026-11-02)
-- 지금 상태: 가상 장부 (주문 없음) — `kiwoom_trading/screener/run_intraday.py` 가 `QullaBook` 을 장부 '쿨라매기 돌파'로 돌림, 2026-11-15 사용자 결정·11-16 부터 시작. 키움 모의·실전 없음
+- 지금 상태: **⏹ 접음 (2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘')** — 가상 장부 4건 합계 −2,933원. 새 매수 판정 안 함, 보유가 남아 있을 때만 정리용으로 돎 → [retired](../retired.md)
+- 접기 전 상태: 가상 장부 (주문 없음) — `kiwoom_trading/screener/run_intraday.py` 가 `QullaBook` 을 장부 '쿨라매기 돌파'로 돌림, 2026-11-15 사용자 결정·11-16 부터 시작. 키움 모의·실전 없음
 - 원본: 스킬 `.claude/skills/qullamaggie/SKILL.md`, 문서 `docs/lectures/qullamaggie_breakout.md`(8절 '정한 숫자'), 코드 `kiwoom_trading/strategies/qullamaggie/live.py`, 시험 `tests/test_qullamaggie.py`
 
 ## 1. 한 줄 요약

@@ -27,7 +27,7 @@ from kiwoom_trading.screener.early_watch import active_rest_leaders, find_rest_l
 from kiwoom_trading.screener.engine import Screener
 from kiwoom_trading.screener.gate_flow import evaluate as evaluate_gate_flow, summary as gate_flow_summary
 from kiwoom_trading.screener.market_data import KiwoomMarket
-from kiwoom_trading.strategies.resistance_retest.live import find_retest, format_retest
+from kiwoom_trading.strategies.resistance_retest.live import RETEST_KIND, find_retest, format_retest
 from kiwoom_trading.screener.store import ScreenerStore
 
 
@@ -54,6 +54,10 @@ def build_daily_report(save: bool = True, as_of: Optional[date] = None) -> str:
         # 종목 찾기를 끈 동안(2026-10-25 사용자 '1번'): 🔭 다음 거래일 관심 종목·😴 쉬는 주도주·조기 주도주 관문×수급은 빼고
         # 매매표에 쓰는 🧱 저항 재시험 후보(② 저항 돌파 대상)만 보낸다.
         # (🎯 대형주 수급 누적 검증은 2026-11-09 모의 매수 중단과 함께 끔 — 결과는 bigcap_flow_eval 에 남아 있음)
+        from kiwoom_trading.common import retired
+        if retired.kind_retired(RETEST_KIND):   # ⏹ 2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘' — 2️⃣ 저항 돌파 접음 → 대상 목록 알림 안 보냄 (빈 글)
+            logging.info("2️⃣ 저항 돌파 대상 리포트 안 만듦 — %s", retired.SKIP_REASON)
+            return ""
         lines = [f"🧱 트레이딩 전략 2️⃣ 저항 돌파 — 다음 거래일 대상 (기준 {today})", "", format_retest(retest)]
         return "\n".join(lines)
     search_day = market.search_rank("4")

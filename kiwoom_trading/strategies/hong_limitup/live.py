@@ -17,7 +17,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Callable, Optional
 
 from kiwoom_trading.common.krx import upper_limit
-from kiwoom_trading.common import halt
+from kiwoom_trading.common import halt, retired
 from kiwoom_trading.execution.ledger import Ledger, Plan, price_source
 
 TAG = "📕 [홍인기]"
@@ -157,6 +157,8 @@ class HongAccount:
 
     def _decide(self, book: str, code: str, inst, pg) -> str:
         l = self.books[book]
+        if retired.book_retired(book):   # ⏹ 2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘' — '수급 없이' 장부(와 실전으로 넘기던 이름 없는 📕)는 접음, '수급 확인' 장부만 삼
+            return "접은 장부"
         if code in self.prev_limitups:
             return "2연상 이후 제외"
         if l.bought_today(code):

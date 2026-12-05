@@ -1,6 +1,7 @@
 # 🐢 터틀 돌파
 - 출처: 리처드 데니스(Richard Dennis) '터틀 매매법', 손절봇 영상 「2주 배운 초보 23명이 1,400억 번…」(2026-11-14). 원문 「The Original Turtle Trading Rules」
-- 지금 상태: 모의 (키움 모의 + 🧾 매매별 가상 계좌) — `kiwoom_trading/screener/run_intraday.py` `TurtleWatcher`, `execution/paper.py` 모드 'TURTLE'·`KIND_BUDGET[TURTLE_KIND]`. 2026-11-15 사용자 '모두 추천값'. 실전 없음 (`real.py` `PLAYS` 에 없음)
+- 지금 상태: **⏹ 접음 (2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘')** — 모의 7건 합계 −50,606원. 새 돌파 매수·단위 추가 0. 12-05 남은 보유(모의 12 · 🧾 4)는 손절선(마지막 산 값 − 2N)·10/20일 최저가 이탈로 정리, 감시는 매도선 계산용으로만 돎 → [retired](../retired.md)
+- 접기 전 상태: 모의 (키움 모의 + 🧾 매매별 가상 계좌) — `kiwoom_trading/screener/run_intraday.py` `TurtleWatcher`, `execution/paper.py` 모드 'TURTLE'·`KIND_BUDGET[TURTLE_KIND]`. 2026-11-15 사용자 '모두 추천값'. 실전 없음 (`real.py` `PLAYS` 에 없음)
 - 원본: 문서 `docs/lectures/turtle_richard_dennis.md`(7절 확정 규칙), 코드 `kiwoom_trading/strategies/turtle/live.py`. 스킬 없음
 
 ## 1. 한 줄 요약

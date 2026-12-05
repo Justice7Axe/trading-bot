@@ -17,6 +17,9 @@ sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 import duckdb
 
 from kiwoom_trading.common import halt
+from kiwoom_trading.common import retired
+
+retired.clear_for_tests()   # 2026-12-05 접은 매매(2️⃣·☕·🏄·🐢·📕 상따 밖 등)도 코드는 남음 → 이 파일은 규칙 자체를 시험하므로 목록을 비우고 돌림 (막히는지는 tests/test_retired.py)
 
 
 class Halt:

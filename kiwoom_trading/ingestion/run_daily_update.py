@@ -124,7 +124,9 @@ def main() -> int:
         try:
             from kiwoom_trading.screener.run_daily import build_daily_report
 
-            send_telegram_message(build_daily_report())
+            text = build_daily_report()
+            if text:                       # ⏹ 2026-12-05 2️⃣ 저항 돌파 접은 뒤엔 빈 글 → 안 보냄
+                send_telegram_message(text)
         except Exception:
             logging.exception("주도주 스크리너 리포트 생성/전송 실패")
 
