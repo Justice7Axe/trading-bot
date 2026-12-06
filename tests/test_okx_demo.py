@@ -90,6 +90,46 @@ def test_every_private_call_has_simulated_header():
         assert url.startswith("https://www.okx.com/api/v5/")
 
 
+class FakeUrlopen:
+    """urllib.request.urlopen 을 바꿔 끼워 실제로 나가는 Request 의 헤더를 기록 (_http 까지 진짜로 지남)."""
+
+    def __init__(self):
+        self.reqs = []
+
+    def __enter__(self):
+        import urllib.request
+        self._old = urllib.request.urlopen
+        urllib.request.urlopen = self
+        return self
+
+    def __exit__(self, *a):
+        import urllib.request
+        urllib.request.urlopen = self._old
+
+    def __call__(self, req, timeout=15):
+        import io
+        self.reqs.append(req)
+        return io.BytesIO(b'{"code":"0","data":[{"sCode":"0","ordId":"1"}]}')
+
+
+def test_every_request_has_user_agent():
+    """2026-12-06: 서명 요청에 User-Agent 가 없어 Python-urllib 기본값 → OKX(Cloudflare) 403. 모든 요청에 붙는지 확인."""
+    c = okx_demo.OkxDemoClient(KEYS)
+    with FakeUrlopen() as fu:
+        c.account_config()
+        c.balance()
+        c.place_order(inst_id="BTC-USDT-SWAP", side="buy", sz="1", pos_side="long")
+        c.cancel_algo("BTC-USDT-SWAP", "a")
+        okx_demo.public_get("/api/v5/public/instruments", {"instType": "SWAP"})
+        okx_demo._http("GET", "https://www.okx.com/api/v5/public/time", {}, None)     # 헤더를 안 줘도
+    assert len(fu.reqs) == 6
+    for r in fu.reqs:
+        ua = r.get_header("User-agent")
+        assert ua == okx_demo.USER_AGENT and "urllib" not in ua.lower(), (r.full_url, ua)
+    signed = fu.reqs[:4]
+    assert all(r.get_header("X-simulated-trading") == "1" for r in signed)
+
+
 def test_send_refuses_without_simulated_header_or_other_host():
     with Capture() as cap:
         _raises(okx_demo.DemoOnly, okx_demo.OkxDemoClient._send, "POST", "https://www.okx.com/api/v5/trade/order", {}, "{}")

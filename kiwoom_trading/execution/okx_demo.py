@@ -31,6 +31,7 @@ WS_PRIVATE = "wss://wspap.okx.com:8443/ws/v5/private"
 WS_BUSINESS = "wss://wspap.okx.com:8443/ws/v5/business"
 SIM_HEADER = "x-simulated-trading"
 SIM_VALUE = "1"
+USER_AGENT = "okx-demo-client"   # 없으면 Python-urllib 기본값으로 나가 OKX(Cloudflare)가 403 으로 막음 (2026-12-06)
 KEY_ENV = ("OKX_DEMO_API_KEY", "OKX_DEMO_SECRET", "OKX_DEMO_PASSPHRASE")
 REAL_KEY_ENV = ("OKX_API_KEY", "OKX_SECRET", "OKX_SECRET_KEY", "OKX_PASSPHRASE")   # 비교만, 절대 쓰지 않음
 
@@ -84,7 +85,8 @@ def sign(secret: str, ts: str, method: str, request_path: str, body: str = "") -
 
 
 def _http(method: str, url: str, headers: dict, body: str | None, timeout: float = 15):
-    """실제 네트워크 호출 (시험에서는 이 함수를 바꿔 끼움)."""
+    """실제 네트워크 호출 (시험에서는 이 함수를 바꿔 끼움). 모든 요청에 User-Agent 를 붙임."""
+    headers = {**headers, "User-Agent": headers.get("User-Agent") or USER_AGENT}
     req = urllib.request.Request(url, data=body.encode() if body else None, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -101,7 +103,7 @@ def public_get(path: str, params: dict | None = None):
     if not path.startswith("/api/v5/market/") and not path.startswith("/api/v5/public/"):
         raise DemoOnly(f"공개 시세 경로만 허용: {path}")
     q = ("?" + urllib.parse.urlencode(params)) if params else ""
-    d = _http("GET", BASE_URL + path + q, {"User-Agent": "okx-demo-client"}, None)
+    d = _http("GET", BASE_URL + path + q, {"User-Agent": USER_AGENT}, None)
     if str(d.get("code")) != "0":
         raise OkxError(d.get("code"), d.get("msg", ""), d.get("data"))
     return d.get("data", [])
@@ -122,6 +124,7 @@ class OkxDemoClient:
             "OK-ACCESS-TIMESTAMP": ts,
             "OK-ACCESS-PASSPHRASE": self._pass,
             "Content-Type": "application/json",
+            "User-Agent": USER_AGENT,
             SIM_HEADER: SIM_VALUE,
         }
 
