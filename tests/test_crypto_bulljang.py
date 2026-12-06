@@ -397,7 +397,116 @@ def test_paused_rule_no_new_entries_but_closes_position():
     tr = core.replay(ctx, st, rules=[r2])
     assert len(tr) == 1 and tr[0]["reason"] == "익절 목표"
     from kiwoom_trading.strategies.crypto_bulljang.rules import RULES
-    assert [x.code for x in RULES if not x.paused] == ["M3", "V1", "V2"]   # 12-05 V1·V2 추가
+    assert [x.code for x in RULES if not x.paused] == ["M3", "V1", "V2", "B16", "M3H", "V1H", "B12S"]   # 12-05 V1·V2, 12-06 PR #265 후보 3개
+    from kiwoom_trading.strategies.okx_bulljang.live import okx_rules
+    assert [x.code for x in okx_rules() if not x.paused] == ["M3", "V1", "V2"]                       # OKX 모의는 그대로
+
+
+# ── 12-06 PR #265 규칙 후보 3개 ────────────────────────────────────
+def _b16_ctx(peers=True):
+    bars = bars_from(flat(N))
+    ctx = core.Context(bars, peers={"NVDAUSDT": bars_from(flat(N)), "AMDUSDT": bars_from(flat(N))} if peers else None)
+    T = ctx.tf[15]
+    j = ctx.at(15, K)
+    for x in range(j - 30, j + 1):
+        T.vwma100[x] = 100.0
+    for x in range(j - 30, j - 5):                       # 선 위를 타고 오름
+        T.c[x], T.h[x] = 101.0, 101.2
+    for x in range(j - 5, j):                            # j-5 에 이탈, 그 뒤 선 아래 (닿지 않음)
+        T.c[x], T.h[x] = 99.0, 99.5
+    T.h[j], T.c[j] = 99.95, 99.4                          # 되돌림이 선 −0.1% 안까지 닿고 다시 아래 마감
+    if peers:
+        for sym in ("NVDAUSDT", "AMDUSDT"):
+            P, jp = ctx.peer(sym, K)
+            P.vwma100[jp], P.c[jp] = 100.0, 99.0
+    return ctx, T, j
+
+
+def test_rule_b16_vwma_retest_short():
+    ctx, T, j = _b16_ctx()
+    s = rules.B16().signal(ctx, K)
+    assert s and s["side"] == -1 and abs(s["stop"] - 100.0 * 1.003) < 1e-9 and s["targets"] == [("R", 2, 0.5, "2R")]
+    assert "NVDA·AMD" in s["note"]
+    P, jp = ctx.peer("AMDUSDT", K)
+    P.c[jp] = 101.0                                       # AMD 가 선 위 → 상쇄 → 안 함
+    assert rules.B16().signal(ctx, K) is None
+    ctx, T, j = _b16_ctx()
+    T.h[j - 2] = 99.95                                    # 이미 한 번 되돌림 → 첫 되돌림 아님
+    assert rules.B16().signal(ctx, K) is None
+    ctx, T, j = _b16_ctx()
+    T.c[j - 12] = 99.0                                    # 이탈 전 8봉 중 선 아래 봉 → '타고 오름' 아님
+    assert rules.B16().signal(ctx, K) is None
+    ctx, T, j = _b16_ctx(peers=False)                     # 함께 보는 종목 없이 (OKX 등) → 거르기 안 씀
+    assert rules.B16().signal(ctx, K)
+    ctx = core.Context(bars_from(flat(N)), peers={})      # 받기 실패 → 확인 못 하면 안 함
+    assert rules.B16._peers_weak(ctx, K) is None
+
+
+def test_rule_b16_exit_and_peer_lookup():
+    ctx, T, j = _b16_ctx()
+    pos = core.Position("B16", -1, 0, T0, 99.4, 100.3, [], 1440, [1, 1], [1, 1])
+    assert rules.B16().manage(ctx, K, pos) == ""
+    for sym in ("NVDAUSDT", "AMDUSDT"):
+        P, jp = ctx.peer(sym, K)
+        P.c[jp] = 101.0
+    assert rules.B16().manage(ctx, K, pos) == "NVDA·AMD 둘 다 VWMA100 위로"
+    T.c[j] = 100.5
+    assert rules.B16().manage(ctx, K, pos) == "15분봉 VWMA100 위로 마감"
+    # 함께 보는 종목 15분봉은 1분봉 k 마감 시점에 이미 끝난 봉만, 1시간 넘게 묵으면 없는 것
+    bars = bars_from(flat(120))
+    ctx = core.Context(bars, peers={"NVDAUSDT": bars_from(flat(40))})
+    P, jp = ctx.peer("NVDAUSDT", 29)
+    assert P.end[jp] == T0 + 30 * M and jp == 1
+    assert ctx.peer("NVDAUSDT", 28)[1] == 0
+    assert ctx.peer("NVDAUSDT", 104) is not None          # 마지막 15분봉 끝 45분 → 105분 시점까진 씀
+    assert ctx.peer("NVDAUSDT", 105) is None              # 1시간 넘게 묵음
+
+
+def test_rule_m3h_v1h_h4_hold_stop():
+    ctx = ctx_flat()
+    H = ctx.tf[240]
+    j4 = ctx.at(240, K)
+    H.sma50[j4], H.sma50[j4 - 1], H.c[j4] = 100.5, 100.6, 100.0
+    p = core.Position("M3H", 1, 0, T0, 100.0, 99.0, [], 9999, [1, 1], [1, 1])
+    T = ctx.tf[15]
+    j = ctx.at(15, K)
+    T.sma50[j] = 99.0                                    # 15분봉 SMA50 위 → M3 원래 청산 아님
+    assert rules.M3().manage(ctx, K, p) == ""
+    assert rules.M3H().manage(ctx, K, p) == "4시간봉 SMA50 이탈·꺾임"
+    assert rules.V1H().manage(ctx, K, p) == "4시간봉 SMA50 이탈·꺾임"
+    assert rules.V1().manage(ctx, K, p) == ""
+    H.sma50[j4 - 1] = 100.4                              # 50선이 아직 오름 → 안 던짐
+    assert rules.M3H().manage(ctx, K, p) == "" and rules.V1H().manage(ctx, K, p) == ""
+    assert rules.M3H().manage(ctx, K - 15, p) == ""      # 4시간봉 마감 아닌 1분봉은 판정 안 함
+    T.c[j] = 98.0                                        # 원래 청산(15분봉 SMA50 이탈)은 그대로
+    assert rules.M3H().manage(ctx, K, p) == "15분봉 SMA50 이탈"
+    # 진입은 원래 기법과 같음
+    assert rules.M3H().signal(ctx, K) == rules.M3().signal(ctx, K)
+
+
+def test_rule_b12s_box_top_break_short():
+    ctx = ctx_flat()
+    H = ctx.tf[60]
+    H.c[ctx.at(60, K) - 5] = 106.0                       # 몸통 박스 100~106, 상단 끝단 104.8~
+    T = ctx.tf[15]
+    j = ctx.at(15, K)
+    for x in range(j - 6, j):
+        T.l[x], T.c[x] = 104.5, 104.8
+    T.h[j - 3] = 105.6                                   # 상단 끝단 터치
+    T.l[j], T.c[j] = 103.8, 104.0                         # 직전 4봉 저점 104.5 아래 마감 (첫 이탈)
+    s = rules.B12S().signal(ctx, K)
+    assert s and s["side"] == -1 and abs(s["stop"] - 105.6 * 1.002) < 1e-9
+    assert [x[1] for x in s["targets"]] == [103.0, 100.0] and s["rr_target"] == 100.0
+    T.c[j] = 104.6                                       # 안 깨짐 (터치만) → 숏 안 함
+    assert rules.B12S().signal(ctx, K) is None
+    T.c[j] = 102.5                                       # 가운데 아래 → 늦음
+    assert rules.B12S().signal(ctx, K) is None
+    T.c[j], T.c[j - 1] = 104.0, 104.0                    # 직전 봉이 이미 깨짐 → 첫 이탈 아님
+    T.l[j - 1] = 104.0
+    assert rules.B12S().signal(ctx, K) is None
+    T.c[j - 1], T.l[j - 1] = 104.8, 104.5
+    T.h[j - 3] = 104.0                                   # 터치 없음
+    assert rules.B12S().signal(ctx, K) is None
 
 
 if __name__ == "__main__":
