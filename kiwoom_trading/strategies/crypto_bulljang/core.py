@@ -28,6 +28,7 @@
 """
 from __future__ import annotations
 
+import bisect
 import csv
 import json
 import os
@@ -222,11 +223,18 @@ class TF:
 TFS = (3, 5, 15, 60, 240)
 
 
-class Context:
-    """1분봉 전체 + 큰 시간봉. at(m, k) = 1분봉 k 가 끝난 시점에 이미 끝난 m분봉 중 마지막 번호."""
+PEERS = ("NVDAUSDT", "AMDUSDT")    # 🔥 B16 방향 거르기용 — SOXL 과 함께 오르내리는 종목 (바이낸스 TradFi 무기한, 공개 시세)
+PEER_STALE_MS = 60 * MIN_MS        # 함께 보는 종목 15분봉이 SOXL 시점보다 1시간 넘게 묵었으면 없는 것으로 봄 (정의)
 
-    def __init__(self, bars: list[Bar]):
+
+class Context:
+    """1분봉 전체 + 큰 시간봉. at(m, k) = 1분봉 k 가 끝난 시점에 이미 끝난 m분봉 중 마지막 번호.
+
+    peers: {종목: 1분봉} — 함께 보는 종목(NVDA·AMD). 15분봉만 만듦. None 이면 거르기 안 씀(OKX 등 다른 종목)."""
+
+    def __init__(self, bars: list[Bar], peers: dict[str, list[Bar]] | None = None):
         self.bars = bars
+        self.peers: dict[str, TF] | None = None if peers is None else {s: TF(b, 15) for s, b in peers.items() if b}
         self.m1 = TF(bars, 1)
         self.tf: dict[int, TF] = {1: self.m1}
         self._lc: dict[int, list[int]] = {}
@@ -243,6 +251,17 @@ class Context:
 
     def at(self, m: int, k: int) -> int:
         return k if m == 1 else self._lc[m][k]
+
+    def peer(self, sym: str, k: int) -> tuple[TF, int] | None:
+        """함께 보는 종목의 15분봉 중 1분봉 k 마감 시점에 이미 끝난 마지막 봉 (TF, 번호). 없거나 묵었으면 None."""
+        T = (self.peers or {}).get(sym)
+        if T is None:
+            return None
+        e = self.bars[k].t + MIN_MS
+        j = bisect.bisect_right(T.end, e) - 1
+        if j < 0 or T.end[j] < e - PEER_STALE_MS:
+            return None
+        return T, j
 
     def closes(self, m: int, k: int) -> bool:
         """1분봉 k 마감이 m분봉 마감과 같은 시각인가."""

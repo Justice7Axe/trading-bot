@@ -2,7 +2,7 @@
 
 SOXL 가상 매매(crypto_bulljang)의 규칙·재생 엔진을 그대로 쓰고, 신호가 나면 OKX 모의 계좌에 실제 모의 주문을 냄.
 - 신호: OKX 실전 공개 1분봉(키 없이 받음)을 crypto_bulljang.core.replay 로 재생 → 신호 장부 trades.csv (SOXL 장부와 같은 형식).
-  규칙·ACTIVE(🔥 M3 15분 골든크로스 · 🔥 V1 15분 VWMA100 돌파 롱 · 🔥 V2 15분 VWMA100 돌파 숏)는 rules.py 그대로.
+  규칙은 rules.py 그대로, 켜는 기법은 rules.OKX_ACTIVE(🔥 M3 15분 골든크로스 · 🔥 V1 15분 VWMA100 돌파 롱 · 🔥 V2 15분 VWMA100 돌파 숏).
 - 주문: 재생이 끝난 뒤 '다음 1분봉 시가 진입 대기(pending)'인 기법은 지금 시장가 진입 + 거래소 손절(attachAlgoOrds),
   '다음 1분봉 시가 청산 대기(pending_exit)'이거나 신호 장부에서 닫힌 기법은 지금 시장가 청산(손절 주문 먼저 취소).
   거래소 손절이 먼저 체결되면 그 체결가로 닫고, 같은 신호로는 다시 들어가지 않음.
@@ -37,7 +37,7 @@ from kiwoom_trading.common.daily_store import PROJECT_ROOT, load_env
 from kiwoom_trading.execution import okx_demo
 from kiwoom_trading.strategies.crypto_bulljang import core
 from kiwoom_trading.strategies.crypto_bulljang.live import TRADE_COLS, TEXT_COLS
-from kiwoom_trading.strategies.crypto_bulljang.rules import BY_CODE, RULES
+from kiwoom_trading.strategies.crypto_bulljang.rules import BY_CODE, OKX_ACTIVE, RULES
 
 KST = timezone(timedelta(hours=9))
 DEFAULT_INST = "BTC-USDT-SWAP"
@@ -49,6 +49,11 @@ LATE_MIN = 20                    # 신호 장부가 이미 진입한 지 20분 �
 DEMO_COLS = ["code", "label", "inst", "side", "signal_t", "sig_entry", "entry_t", "entry", "sz", "qty", "notional", "stop",
              "exit_t", "exit", "reason", "fee", "fund", "gross", "pnl", "net", "cash", "entry_ord", "exit_ord", "note", "logged_t"]
 DEMO_TEXT = {"code", "label", "inst", "reason", "entry_ord", "exit_ord", "note"}
+
+
+def okx_rules() -> list:
+    """OKX 모의에서 재생할 기법: rules.OKX_ACTIVE + 멈춘 기법(들고 있던 포지션 청산용). SOXL 장부에만 켠 기법(12-06 B16·M3H·V1H·B12S)은 뺌."""
+    return [r for r in RULES if r.code in OKX_ACTIVE or r.paused]
 
 
 def parse_insts(raw: str | None) -> list[str]:
@@ -551,7 +556,7 @@ def run(inst: str | None = None, telegram: bool = True, dry_run: bool = False, s
     if dry_run:                                                 # 저장 안 하는 복사본으로 재생
         st = core.State.from_json(json.loads(json.dumps(st.to_json())))
     ctx = core.Context(bars)
-    trades = core.replay(ctx, st, rates)
+    trades = core.replay(ctx, st, rates, rules=okx_rules())
     demo = load_demo(inst)
     now_ms = int(time.time() * 1000)
     acts = plan(st, demo, now_ms)
@@ -695,7 +700,7 @@ def setup(insts: list[str] | str) -> None:
             print(f"⚠ {inst} 레버리지 맞추기 실패 — {e} (다른 종목은 계속)")
     bal = cli.balance("USDT")
     print("USDT 잔고:", bal)
-    n = len([r for r in RULES if not r.paused])
+    n = len([r for r in okx_rules() if not r.paused])
     notional, margin = margin_need(len(insts), n)
     print(f"종목 {len(insts)}개 × 기법 {n}개 × {SEED:,.0f} USDT 몫 = {notional:,.0f} USDT "
           f"(모두 한꺼번에 들 때 증거금 {margin:,.0f} USDT, {EXCHANGE_LEVER}배)")

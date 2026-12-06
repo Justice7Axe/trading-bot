@@ -510,10 +510,155 @@ class V2(V1):
                "안전 손절 신호 종가 +2%(정의), 최대 14일")
 
 
-RULES: list[Rule] = [B1(), B3(), B4(), B5(), B6(), B10(), B11(), B12(), S1(), X1(), M3(), V1(), V2()]
+# ── PR #265 규칙 후보 3개 — 2026-12-06 오너 '규칙 후보 3개 붙여줘' (기존 M3·V1·V2·B12 장부는 그대로, 새 장부) ──
+B16_BREAK_WIN = 16     # 이탈 뒤 되돌림을 기다리는 15분봉 수 (정의 4시간)
+B16_RIDE = 8           # 이탈 전 종가가 선 위였던 15분봉 수 (정의 '타고 오르다' 2시간)
+B16_TOUCH = 0.001      # 되돌림 고가가 선 −0.1% 안이면 닿음 (정의)
+B16_STOP = 0.003       # 손절 = max(되돌림 봉 고가, 선) +0.3% (정의 '꼬리를 생각해 위에')
+
+
+class B16(Rule):
+    code, name, side_txt = "B16", "15분 VWMA100 되돌림 저항 숏", "숏"
+    summary = ("문서 B16 (12-02 라이브). 15분봉 종가가 VWMA100 위로 8봉(정의 '타고 오르다') 이어지다 VWMA100 아래로 마감(이탈) → "
+               "이탈 뒤 16봉(정의 4시간) 안 첫 되돌림 봉 고가가 선 −0.1% 안(정의)까지 닿고 종가는 다시 선 아래 마감 → 다음 1분봉 시가 숏(문서 '아래에서 머리를 받을 때'). "
+               "NVDA·AMD(바이낸스 NVDAUSDT·AMDUSDT 15분봉) 둘 다 종가 < 각자 VWMA100 일 때만(문서 '함께 오르내리는 종목 확인', 기준은 정의). "
+               "손절 max(되돌림 봉 고가, 선) +0.3%(정의, 문서에 손절 숫자 없음). 2R 에 절반(정의 '먼저 밀릴 때 절반'), 나머지는 15분봉 종가 VWMA100 위 마감 또는 "
+               "NVDA·AMD 둘 다 VWMA100 위 마감이면 다음 1분봉 시가 청산(정의 '숏을 오래 안 봄'). 최대 24시간(정의 '길게 안 끎'). 각도 가팔라짐·분할 숏은 단순화로 뺌")
+
+    @staticmethod
+    def _peers_weak(ctx, k) -> bool | None:
+        """NVDA·AMD 15분봉 종가 vs 각자 VWMA100. 둘 다 아래 True, 둘 다 위 False, 그 밖 None. 함께 보는 종목 안 씀(peers=None)이면 True."""
+        if ctx.peers is None:
+            return True
+        below = []
+        for sym in ("NVDAUSDT", "AMDUSDT"):
+            got = ctx.peer(sym, k)
+            if got is None:
+                return None
+            P, jp = got
+            if not _ok(P.vwma100[jp]):
+                return None
+            below.append(P.c[jp] < P.vwma100[jp])
+        return True if all(below) else (False if not any(below) else None)
+
+    def signal(self, ctx, k):
+        if not ctx.closes(15, k):
+            return None
+        T = ctx.tf[15]
+        j = ctx.at(15, k)
+        if j < 100 + B16_BREAK_WIN + B16_RIDE + 1:
+            return None
+        vw, c = T.vwma100, T.c
+        if not _ok(*(vw[x] for x in range(j - B16_BREAK_WIN - B16_RIDE - 1, j + 1))):
+            return None
+        if not (T.h[j] >= vw[j] * (1 - B16_TOUCH) and c[j] < vw[j]):
+            return None
+        brk = next((i for i in range(j - 1, j - 1 - B16_BREAK_WIN, -1) if c[i - 1] >= vw[i - 1] and c[i] < vw[i]), None)
+        if brk is None or not all(c[x] > vw[x] for x in range(brk - B16_RIDE, brk)):
+            return None
+        if any(c[x] >= vw[x] or T.h[x] >= vw[x] * (1 - B16_TOUCH) for x in range(brk + 1, j)):
+            return None              # 이탈 뒤 첫 되돌림만
+        if self._peers_weak(ctx, k) is not True:
+            return None
+        stop = max(T.h[j], vw[j]) * (1 + B16_STOP)
+        return {"side": -1, "stop": stop, "targets": [("R", 2, 0.5, "2R")], "rr_target": None, "level": vw[j],
+                "max_hold_min": 24 * 60, "note": f"15분봉 VWMA100 {vw[j]:,.3f} 이탈 뒤 되돌림 저항"
+                + ("" if ctx.peers is None else " · NVDA·AMD 약함")}
+
+    def manage(self, ctx, k, p):
+        if ctx.closes(15, k):
+            T = ctx.tf[15]
+            j = ctx.at(15, k)
+            if _ok(T.vwma100[j]) and T.c[j] > T.vwma100[j]:
+                return "15분봉 VWMA100 위로 마감"
+            if ctx.peers is not None and self._peers_weak(ctx, k) is False:
+                return "NVDA·AMD 둘 다 VWMA100 위로"
+        return ""
+
+
+def _h4_sma50_break(ctx, k) -> str:
+    """4시간봉 마감 종가 < SMA50 & SMA50 이 직전 4시간봉보다 낮음(기울기 하락, 정의) → 청산 이유."""
+    if not ctx.closes(240, k):
+        return ""
+    T = ctx.tf[240]
+    j = ctx.at(240, k)
+    if j < 1 or not _ok(T.sma50[j], T.sma50[j - 1]):
+        return ""
+    if T.c[j] < T.sma50[j] and T.sma50[j] < T.sma50[j - 1]:
+        return "4시간봉 SMA50 이탈·꺾임"
+    return ""
+
+
+H4_TXT = ("보유 중 4시간봉 마감 종가가 SMA50 아래이고 SMA50 이 직전 4시간봉보다 낮으면(기울기 하락, 정의) 다음 1분봉 시가 청산 "
+          "(문서 B4 보유 중단 '4시간봉이 50선을 이탈하려 하고 50선이 꺾이면 롱을 던짐', '이탈하려 함'은 마감 이탈로 정의). 다시 사는 규칙은 원래 진입 그대로")
+
+
+class M3H(M3):
+    code, name = "M3H", "15분 골든크로스·4시간 50선 보유 중단"
+    summary = "🔥 M3 15분 골든크로스와 진입·손절·청산 그대로 + " + H4_TXT
+
+    def manage(self, ctx, k, p):
+        return super().manage(ctx, k, p) or _h4_sma50_break(ctx, k)
+
+
+class V1H(V1):
+    code, name = "V1H", "15분 VWMA100 돌파 롱·4시간 50선 보유 중단"
+    summary = "🔥 V1 15분 VWMA100 돌파 롱과 진입·손절·청산 그대로 + " + H4_TXT
+
+    def manage(self, ctx, k, p):
+        return super().manage(ctx, k, p) or _h4_sma50_break(ctx, k)
+
+
+B12S_TOUCH_WIN = 8     # 상단 끝단 터치를 찾는 15분봉 수 (정의 2시간)
+B12S_SWING = 4         # 구조 = 직전 15분봉 4개 저점 (정의 1시간)
+
+
+class B12S(Rule):
+    code, name, side_txt = "B12S", "박스 상단 15분 이탈 확인 숏", "숏"
+    summary = ("문서 B12 숏 쪽(11-30 라이브 '상단 터치만으로 숏 안 함 — 15분봉 구조가 깨지고 내려가기 시작할 때만'). 박스 = 🔥 B12 와 같게 1시간봉 24봉 몸통 "
+               "최저·최고(문서), 높이 3~15%(정의), 상단 끝단 = 높이 20%(정의). 최근 15분봉 8개(정의) 안 고가가 상단 끝단에 닿음 → 이 15분봉 종가가 직전 15분봉 4개 "
+               "저점 아래로 마감(구조 깨짐, 정의)하고 직전 봉은 아직 안 깨짐(첫 이탈) & 종가가 천장 아래·박스 가운데 위(가운데 숏 금지, 정의) → 다음 1분봉 시가 숏. "
+               "손절 터치 뒤 최고가 +0.2%(정의, B12 와 같게). 익절 가운데 절반(문서)·바닥 나머지(정의), 손익비 3 거르기. 최대 24시간(정의)")
+
+    def signal(self, ctx, k):
+        if not ctx.closes(15, k):
+            return None
+        H = ctx.tf[60]
+        j1 = ctx.at(60, k)
+        if j1 < 24:
+            return None
+        bot = min(min(H.o[i], H.c[i]) for i in range(j1 - 23, j1 + 1))
+        top = max(max(H.o[i], H.c[i]) for i in range(j1 - 23, j1 + 1))
+        hgt = top - bot
+        if not (0.03 <= hgt / bot <= 0.15):
+            return None
+        zone, mid = 0.2 * hgt, (top + bot) / 2
+        T = ctx.tf[15]
+        j = ctx.at(15, k)
+        if j < B12S_TOUCH_WIN + B12S_SWING + 2:
+            return None
+        c = T.c[j]
+        if not (mid < c < top):
+            return None
+        if not (c < min(T.l[j - B12S_SWING:j]) and T.c[j - 1] >= min(T.l[j - 1 - B12S_SWING:j - 1])):
+            return None
+        touch = next((i for i in range(j, j - B12S_TOUCH_WIN, -1) if T.h[i] >= top - zone), None)
+        if touch is None:
+            return None
+        stop = max(T.h[touch:j + 1]) * 1.002
+        return {"side": -1, "stop": stop, "targets": [("px", mid, 0.5, "박스 가운데"), ("px", bot, 0.5, "박스 바닥")],
+                "rr_target": bot, "level": top, "max_hold_min": 24 * 60,
+                "note": f"박스 {bot:,.3f}~{top:,.3f} 상단 뒤 15분봉 구조 깨짐"}
+
+
+RULES: list[Rule] = [B1(), B3(), B4(), B5(), B6(), B10(), B11(), B12(), S1(), X1(), M3(), V1(), V2(),
+                     B16(), M3H(), V1H(), B12S()]
 # 2026-11-30 사용자 '이제 부터는 M3 15분 골든크로스 으로만 해줘' → M3 만 새 진입. 나머지는 새 진입 멈춤, 들고 있던 포지션은 규칙대로 청산
 # 2026-12-05 사용자 "15분봉 VWMA100 돌파 가상 매매 붙여줘" → V1·V2 추가
-ACTIVE = {"M3", "V1", "V2"}
+# 2026-12-06 오너 'PR #265 규칙 후보 3개 붙여줘' → B16·M3H·V1H·B12S 추가 (SOXL 가상 장부만)
+ACTIVE = {"M3", "V1", "V2", "B16", "M3H", "V1H", "B12S"}
+# OKX 모의(okx_bulljang)는 그대로 3기법만 — 몫 합계가 모의 잔고 5,000 USDT 를 넘지 않게 (오너가 정하면 늘림)
+OKX_ACTIVE = {"M3", "V1", "V2"}
 for _r in RULES:
     _r.paused = _r.code not in ACTIVE
 BY_CODE = {r.code: r for r in RULES}

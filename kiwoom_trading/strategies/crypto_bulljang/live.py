@@ -119,6 +119,17 @@ def save_state(st: core.State) -> None:
     os.replace(tmp, state_path())
 
 
+def load_peers() -> dict[str, list[core.Bar]]:
+    """🔥 B16 방향 거르기용 NVDA·AMD 1분봉 (캐시 data/crypto_paper/bulljang_<종목>/). 받기 실패한 종목은 빠짐 → B16 새 진입 없음."""
+    out = {}
+    for sym in core.PEERS:
+        try:
+            out[sym] = core.load_1m(sym)
+        except Exception as e:                       # 네트워크 등 — 다른 기법은 계속
+            logging.warning("🔥 B16 함께 보는 종목 %s 1분봉 못 받음: %s", sym, e)
+    return out
+
+
 def run(telegram: bool = True, send_report: bool = False) -> core.State:
     from kiwoom_trading.strategies.crypto_align.core import load_funding
     bars = core.load_1m(core.SYMBOL)
@@ -126,7 +137,7 @@ def run(telegram: bool = True, send_report: bool = False) -> core.State:
     st = load_state(bars)
     if not st.journal_day:
         st.journal_day = (datetime.fromtimestamp(st.started_t / 1000, timezone.utc).date() - timedelta(days=1)).isoformat()
-    ctx = core.Context(bars)
+    ctx = core.Context(bars, peers=load_peers())
     new_bars = sum(1 for b in bars if b.t > st.last_t)
     trades = core.replay(ctx, st, rates)
     if trades:
@@ -176,7 +187,9 @@ def check(days: float) -> dict:
     start = now - int((days + 36) * core.DAY_MS)           # 4시간봉 SMA200 준비용 36일 더
     bars = [b for b in core.fetch_1m(core.SYMBOL, start) if b.t + core.MIN_MS <= now]
     rates = load_funding(core.SYMBOL)
-    ctx = core.Context(bars)
+    peers = {sym: [b for b in core.fetch_1m(sym, now - int((days + 3) * core.DAY_MS)) if b.t + core.MIN_MS <= now]
+             for sym in core.PEERS}                  # B16 거르기용 (15분봉 VWMA100 = 25시간 + 여유)
+    ctx = core.Context(bars, peers=peers)
     t0 = now - int(days * core.DAY_MS)
     st = core.State(last_t=t0 - 1, started_t=t0)
     trades = core.replay(ctx, st, rates)
