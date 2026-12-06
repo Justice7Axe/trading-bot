@@ -125,8 +125,8 @@
 | 🎯 인버스 갭 | ⏹ 접음(12-05 사용자, 실제 기록 합계 손실) → [retired](retired.md) (합계 −3.6만) | 09:00~09:05 대금 상위 200 주식 시가 갭 중앙값 ≤ −1%. 전날 코스피 −2% 이하면 안 삼 (11-09) | TIGER 인버스 시장가 | 손절 없이 15:19 | `strategies/inverse/live.py` `InverseGapWatcher` | — |
 
 그 밖에 따로 도는 것:
-- 🔥 **불장단타왕 SOXLUSDT 가상 매매** (2026-11-29~, 지금 도는 유일한 매매) — 기법별 1,000 USDT 1배·2배 가상 장부, 1분봉 재생, 작업 `EllieTrading_CryptoAlign`, 일지 `docs/journal/crypto/bulljang-SOXLUSDT-*.md`, 리포트 `data/reports/crypto_bulljang_SOXLUSDT.html`. [bulljang.md](bulljang/README.md)
-- 🔌 **불장단타왕 OKX 모의거래 BTC-USDT-SWAP · MU-USDT-SWAP** (2026-12-06~ BTC 15분마다 돎, MU 는 `OKX_DEMO_INST` 쉼표 목록에 넣으면 같이 돎) — 같은 규칙(🔥 M3 15분 골든크로스 · 🔥 V1 15분 VWMA100 돌파 롱 · 🔥 V2 15분 VWMA100 돌파 숏)으로 OKX 모의 계좌에 실제 모의 주문, 장부 종목별 `data/okx_demo/bulljang_<종목>/`. [okx-demo.md](bulljang/okx-demo.md)
+- 🔥 **불장단타왕 SOXLUSDT 가상 매매** (2026-11-29~, 지금 도는 유일한 매매) — 새 진입: 🔥 M3 15분 골든크로스 · 🔥 V1 15분 VWMA100 돌파 롱 · 🔥 V2 15분 VWMA100 돌파 숏 · 12-06~ 🔥 B16 15분 VWMA100 되돌림 저항 숏 · 🔥 M3H 15분 골든크로스·4시간 50선 보유 중단 · 🔥 V1H 15분 VWMA100 돌파 롱·4시간 50선 보유 중단 · 🔥 B12S 박스 상단 15분 이탈 확인 숏. 기법별 1,000 USDT 1배·2배 가상 장부, 1분봉 재생, 작업 `EllieTrading_CryptoAlign`, 일지 `docs/journal/crypto/bulljang-SOXLUSDT-*.md`, 리포트 `data/reports/crypto_bulljang_SOXLUSDT.html`. [bulljang.md](bulljang/README.md)
+- 🔌 **불장단타왕 OKX 모의거래 BTC-USDT-SWAP · MU-USDT-SWAP** (2026-12-06~ BTC 15분마다 돎, MU 는 `OKX_DEMO_INST` 쉼표 목록에 넣으면 같이 돎) — 같은 규칙(🔥 M3 15분 골든크로스 · 🔥 V1 15분 VWMA100 돌파 롱 · 🔥 V2 15분 VWMA100 돌파 숏 만, 12-06 새 기법 4개는 안 붙임)으로 OKX 모의 계좌에 실제 모의 주문, 장부 종목별 `data/okx_demo/bulljang_<종목>/`. [okx-demo.md](bulljang/okx-demo.md)
 - ⏹ 🪜 **코인 선물 재정배열** (SOXLUSDT·MUUSDT, 15분봉 60·120선) — 2026-11-29 멈춤 (새 진입 없음, 들고 있던 MUUSDT 1건만 정리). [after-align.md](after-align/README.md)
 - 🧱 **저항 재시험 후보** — 2️⃣ 저항 돌파 대상 목록. ⏹ 12-05 2️⃣ 저항 돌파를 접어 20:00 텔레그램 안 보냄 (`run_daily.build_daily_report`).
 - 💰 **10만 원 가상 계좌** — 2026-10-27 사용자가 끔 (실전과 하는 일이 같음, 기록은 남음). 12-05 접은 목록에도 넣음 (기록 합계 −0.2만).

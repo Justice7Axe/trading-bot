@@ -6,7 +6,7 @@
 - 바이낸스 SOXLUSDT 가상 매매(`strategies/crypto_bulljang/`, 장부 `data/crypto_paper/bulljang_SOXLUSDT/`)는 그대로 돌고, 이 연결과 장부를 섞지 않음.
 
 ## 1. 무엇을 하는가
-- 규칙·재생 엔진은 SOXL 가상 매매와 같음 (`crypto_bulljang/rules.py` · `core.replay`). 새 진입은 `ACTIVE` 그대로 3개:
+- 규칙·재생 엔진은 SOXL 가상 매매와 같음 (`crypto_bulljang/rules.py` · `core.replay`). 새 진입은 `rules.OKX_ACTIVE` 3개 (12-06 SOXL 장부에만 더한 🔥 B16·🔥 M3H·🔥 V1H·🔥 B12S 는 OKX 모의에 안 붙임 — 몫 합계가 늘지 않게, 오너가 정하면 `OKX_ACTIVE` 에 추가):
   - 🔥 M3 15분 골든크로스 (롱)
   - 🔥 V1 15분 VWMA100 돌파 롱
   - 🔥 V2 15분 VWMA100 돌파 숏

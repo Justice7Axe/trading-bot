@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from kiwoom_trading.common.daily_store import PROJECT_ROOT
 from kiwoom_trading.strategies.crypto_bulljang import core
-from kiwoom_trading.strategies.crypto_bulljang.rules import RULES
+from kiwoom_trading.strategies.crypto_bulljang.rules import OKX_ACTIVE, RULES
 
 KST = timezone(timedelta(hours=9))
 DOC_DIR = os.path.join(PROJECT_ROOT, "docs", "journal", "crypto")
@@ -151,7 +151,7 @@ def demo_rows(demo: list[dict]) -> list[dict]:
     rows = []
     for r in RULES:
         tr = [t for t in demo if t["code"] == r.code]
-        if not tr and r.paused:
+        if not tr and (r.paused or r.code not in OKX_ACTIVE):
             continue
         slip = [t["side"] * (t["entry"] / t["sig_entry"] - 1) for t in tr if t.get("sig_entry")]
         rows.append({"code": r.code, "label": r.label, "side": r.side_txt, "n": len(tr),

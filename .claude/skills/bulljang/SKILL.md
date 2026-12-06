@@ -1,12 +1,13 @@
 ---
 name: bulljang
-description: Ellie trading 🔥 불장단타왕 SOXLUSDT 선물 가상 매매 (2026-11-29~, 지금 도는 유일한 매매) — 불장단타왕 채널 기법 10개 + 과거 차트에서 찾은 M3 15분 골든크로스(B1 분봉 VWMA100 밟기·B3 급락 반등·B4 ㄴ자·B5 권총 눌림·B6 1시간 RSI 바닥+5분봉 50선·B10 거래량 터질 때·B11 투매 거래량 바닥·B12 박스 끝단·S1 1시간 VWMA100 저항 숏·X1 5분봉 50선·VWMA100 돌파 · M3 15분봉 25·50 골든크로스)를 바이낸스 공개 시세로 기법별 1,000 USDT 1배·2배 가상 장부에 돌림. 1분봉 재생 엔진, 체결 규칙, 공통 원칙(2% 위험 수량·손익비 3, 연속 손절 중단은 11-30 끔), 2배 강제청산, 텔레그램·일지·리포트, 시험·확인 방법. 불장단타왕·SOXL 선물·코인 가상 매매를 묻거나 상태 확인·수정·재실행할 때 사용.
+description: Ellie trading 🔥 불장단타왕 SOXLUSDT 선물 가상 매매 (2026-11-29~, 지금 도는 유일한 매매) — 불장단타왕 채널 기법 10개 + 과거 차트에서 찾은 M3 15분 골든크로스(B1 분봉 VWMA100 밟기·B3 급락 반등·B4 ㄴ자·B5 권총 눌림·B6 1시간 RSI 바닥+5분봉 50선·B10 거래량 터질 때·B11 투매 거래량 바닥·B12 박스 끝단·S1 1시간 VWMA100 저항 숏·X1 5분봉 50선·VWMA100 돌파 · M3 15분봉 25·50 골든크로스 · V1·V2 15분 VWMA100 돌파 · 12-06 B16 15분 VWMA100 되돌림 저항 숏·M3H·V1H 4시간 50선 보유 중단·B12S 박스 상단 15분 이탈 확인 숏)를 바이낸스 공개 시세로 기법별 1,000 USDT 1배·2배 가상 장부에 돌림. 1분봉 재생 엔진, 체결 규칙, 공통 원칙(2% 위험 수량·손익비 3, 연속 손절 중단은 11-30 끔), 2배 강제청산, 텔레그램·일지·리포트, 시험·확인 방법. 불장단타왕·SOXL 선물·코인 가상 매매를 묻거나 상태 확인·수정·재실행할 때 사용.
 ---
 
 # 🔥 불장단타왕 SOXLUSDT 선물 가상 매매
 
 - ⏹ 국장 쪽 2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘': 🪃 급락 반등(모의 22건 −130,131원) 접음 — `run_intraday` 가 `CrashWatcher` 를 안 돌리고 모의·🧾 새 매수 0 (`common/retired.py`). 🌀 프랙탈 바닥은 끝난 기록이 없어 그대로. 코인 🔥 M3 15분 골든크로스와는 무관.
 - 결정: 2026-11-29 사용자 "모든 매매를 멈추고 오로지 SOXL 선물 가상 매매만 불장단타왕 매매 전략으로 진행" → '코드로 옮길 수 있는 기법 전부, 기법별 장부', '기법별 1,000 USDT · 1배·2배 두 잔고'.
+- **2026-12-06 오너 'PR #265 규칙 후보 3개 붙여줘' → 🔥 B16 15분 VWMA100 되돌림 저항 숏 · 🔥 M3H 15분 골든크로스·4시간 50선 보유 중단 · 🔥 V1H 15분 VWMA100 돌파 롱·4시간 50선 보유 중단 · 🔥 B12S 박스 상단 15분 이탈 확인 숏 추가** (`ACTIVE` 7개, 기존 M3·V1·V2·B12 규칙·장부는 그대로, 새 장부 기법별 1,000 USDT 1배·2배). B16: 15분봉 VWMA100 위 8봉 → 아래 마감(이탈) → 16봉 안 첫 되돌림 고가가 선 −0.1% 안 닿고 다시 아래 마감 → 숏, NVDAUSDT·AMDUSDT 15분봉 종가 둘 다 각자 VWMA100 아래일 때만(`core.PEERS`, `Context(bars, peers=...)`·`ctx.peer(sym,k)` — 끝난 15분봉만, 1시간 넘게 묵거나 못 받으면 안 함), 손절 max(봉 고가, 선)+0.3%, 2R 절반·15분봉 종가 선 위 또는 NVDA·AMD 둘 다 선 위면 청산, 24시간. M3H·V1H: 진입·청산 M3·V1 그대로 + 4시간봉 마감 종가 < SMA50 & SMA50 < 직전 봉이면 청산(`_h4_sma50_break`). B12S: B12 박스(1시간봉 24봉 몸통, 3~15%, 끝단 20%) 상단 끝단 15분봉 8개 안 터치 → 15분봉 종가가 직전 4봉 저점 아래 첫 마감 & 가운데 위·천장 아래 → 숏, 손절 터치 뒤 최고가 +0.2%, 가운데 절반·바닥 나머지, 손익비 3. 숫자 대부분 (정의) — 위키 규칙 표. **OKX 모의는 그대로 M3·V1·V2 만** (`rules.OKX_ACTIVE`, `okx_bulljang.live.okx_rules()`).
 - **2026-12-05 사용자 '15분봉 VWMA100 돌파 가상 매매 붙여줘' → 🔥 V1 15분 VWMA100 돌파 롱 · 🔥 V2 15분 VWMA100 돌파 숏 추가** (`ACTIVE = {"M3", "V1", "V2"}`, 장부 따로). 규칙: 15분봉 마감 종가가 VWMA100 위로(V1)·아래로(V2) 넘으면(직전 봉은 반대편·같음) 다음 1분봉 시가 진입, 15분봉 종가가 반대로 넘으면 다음 1분봉 시가 청산. 안전 손절 신호 종가 ∓2%(`V_STOP`, 1배 장부는 잔고 전부·2배 장부도 1배만큼), 최대 14일. 근거 `research/vwma100_soxl/` — 단순 돌파(수수료·펀딩 포함) 11-05~12-05 롱 +23.5%·숏 +14.9%였지만 05-15~12-05 7달은 롱 −23%·숏 +18.5%·롱숏 −9%(PF 1.0~1.1, 달마다 들쭉날쭉). 엔진 재생 30일 손절 2%: V1 1,354·V2 747 USDT.
 - **2026-11-30 사용자 '이제 부터는 M3 15분 골든크로스 으로만 해줘' → 새 진입은 🔥 M3 15분 골든크로스만** (`rules.ACTIVE = {"M3"}`, 나머지 10기법 `paused` = 새 진입 안 함, 들고 있던 포지션은 규칙대로 청산·장부·리포트 표는 그대로). 다시 켜려면 `ACTIVE` 에 코드 추가 (사용자 말 있을 때만).
 - 2026-11-30 사용자 '응' → 🔥 M3 15분 골든크로스 장부 추가 (채널 기법 아님, SOXL 05-15~11-30 과거 차트 840조합에서 고름, `research/edge_search/ma_long_1m.py` 와 같은 매매 82건 확인). 규칙: 15분봉 SMA25 가 SMA50 위로 넘음 & 종가 > SMA200 & SMA200 20봉 전보다 높음 → 롱, 손절 15분봉 10개 저점 −0.1%, 15분봉 종가 SMA50 아래면 청산, 최대 14일. 이평선 꼬임 거르기 안 씀(찾을 때와 같게).
@@ -18,7 +19,7 @@ description: Ellie trading 🔥 불장단타왕 SOXLUSDT 선물 가상 매매 (2
 ## 코드
 - `kiwoom_trading/strategies/crypto_bulljang/core.py` — 1분봉 캐시(`data/crypto_paper/bulljang_SOXLUSDT/klines_1m.csv`, 최근 45일), `Context`(1분봉 → 3·5·15·60·240분봉, `at(m,k)` = 1분봉 k 시점에 이미 끝난 m분봉 번호, `closes(m,k)`), 지표(SMA25·50·200·VWMA100·거래량 평균·RSI14), 장부 `State`/`Book`/`Position`, 재생 `replay(ctx, st, rates)`.
 - `rules.py` — 기법 클래스 `signal(ctx,k)`·`manage(ctx,k,pos)`, `RULES` 목록, 각 `summary` 에 (문서)/(정의) 표시.
-- `live.py` — `run()`: 캐시 이어 받기 → 지난번 다음 1분봉부터 재생 → `trades.csv`·`state.json` 저장 → 진입·일부 청산·청산·중단만 텔레그램 한 통 → 리포트 HTML → 00:00 UTC(한국 09:00) 넘은 첫 실행에서 끝난 날 일지·기법별 표 텔레그램 + 리포트 파일. `--check N` = 최근 N일을 새 장부로 돌려 기법별 신호 수만 출력(확인용, 저장·알림 없음).
+- `live.py` — `run()`: 캐시 이어 받기(+ B16 용 NVDA·AMD 1분봉 `load_peers()`) → 지난번 다음 1분봉부터 재생 → `trades.csv`·`state.json` 저장 → 진입·일부 청산·청산·중단만 텔레그램 한 통 → 리포트 HTML → 00:00 UTC(한국 09:00) 넘은 첫 실행에서 끝난 날 일지·기법별 표 텔레그램 + 리포트 파일. `--check N` = 최근 N일을 새 장부로 돌려 기법별 신호 수만 출력(확인용, 저장·알림 없음).
 - `report.py` — `data/reports/crypto_bulljang_SOXLUSDT.html`(기법별 표·5분봉 차트·매매 목록·규칙 표, 게시 안 함), 일지 `docs/journal/crypto/bulljang-SOXLUSDT-YYYY-MM-DD.md`. 다시 만들기 `python -m kiwoom_trading.strategies.crypto_bulljang.report [YYYY-MM-DD] [--send]`.
 - 실행: 새 예약 작업 없음. 작업 `EllieTrading_CryptoAlign`(15분마다 :00:40, WakeToRun)이 부르는 `crypto_align.live.main` 끝에서 `crypto_bulljang.live.run` 을 부름. 메인 폴더 코드를 돌리므로 머지 뒤 메인 폴더 `git pull` 필요.
 
@@ -35,7 +36,7 @@ description: Ellie trading 🔥 불장단타왕 SOXLUSDT 선물 가상 매매 (2
 - 비용: 수수료 0.05%/쪽, 펀딩비 8시간마다. 2배 강제청산: 청산가 = 진입가 × 0.505(롱)·1.495(숏), 넘으면 2배 잔고는 그 증거금 전부 잃음.
 
 ## 시험·확인
-- `python -m tests.test_crypto_bulljang` — 진입(다음 봉 시가)·익절·손절 먼저·갭 손절·숏 사다리·부분 익절 뒤 손절·종가 청산·시간 끝·2배 강제청산·연속 손절에도 안 멈춤(11-30)·펀딩·같은 자리 세 번째·손익비 거르기·조각 재생 = 한 번에 재생·기법별 신호 10개·이평선 꼬임·🪜 새 진입 멈춤.
+- `python -m tests.test_crypto_bulljang` — 진입(다음 봉 시가)·익절·손절 먼저·갭 손절·숏 사다리·부분 익절 뒤 손절·종가 청산·시간 끝·2배 강제청산·연속 손절에도 안 멈춤(11-30)·펀딩·같은 자리 세 번째·손익비 거르기·조각 재생 = 한 번에 재생·기법별 신호 10개·이평선 꼬임·🪜 새 진입 멈춤·12-06 B16(NVDA·AMD 거르기·첫 되돌림·청산·함께 보는 종목 시점)·M3H·V1H(4시간봉 50선 보유 중단)·B12S(상단 이탈 확인).
 - `python -m kiwoom_trading.strategies.crypto_bulljang.live --check 2` — 최근 2일 신호 수 (확인용, 성과 주장 금지).
 - 로그 `data/logs/crypto_align_YYYYMM.log`, `data/logs/crypto_align_task.log`.
 
@@ -45,4 +46,4 @@ description: Ellie trading 🔥 불장단타왕 SOXLUSDT 선물 가상 매매 (2
 - 알림은 작업 주기(15분) 만큼 늦을 수 있음 (체결 시각·가격은 1분봉 기준 정확).
 
 ---
-약어 풀이 — SOXL: Direxion Daily Semiconductor Bull 3X, 미국 반도체 지수를 하루 3배로 따라가는 ETF · USDT: 테더, 1달러에 맞춘 코인 · VWMA: Volume Weighted Moving Average, 거래량 가중 이동평균 · RSI: Relative Strength Index, 과매수·과매도 지표 · SMA: Simple Moving Average, 단순 이동평균 · UTC: 세계 표준시 (한국 시각 −9시간) · R: 1회 손절폭 한 칸 · ETF: Exchange Traded Fund, 거래소에서 사고파는 지수 펀드
+약어 풀이 — SOXL: Direxion Daily Semiconductor Bull 3X, 미국 반도체 지수를 하루 3배로 따라가는 ETF · USDT: 테더, 1달러에 맞춘 코인 · VWMA: Volume Weighted Moving Average, 거래량 가중 이동평균 · RSI: Relative Strength Index, 과매수·과매도 지표 · SMA: Simple Moving Average, 단순 이동평균 · UTC: 세계 표준시 (한국 시각 −9시간) · R: 1회 손절폭 한 칸 · ETF: Exchange Traded Fund, 거래소에서 사고파는 지수 펀드 · OKX: 코인 거래소 이름 · NVDA: 엔비디아 종목코드 · AMD: Advanced Micro Devices, 미국 반도체 회사
