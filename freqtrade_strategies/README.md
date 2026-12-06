@@ -6,6 +6,7 @@
   - `BulljangM3.py` — 전략 (`IStrategy`, `enter_tag` = `"M3"`)
   - `config.example.json` — 최소 설정 (dry_run, 선물, 격리 마진, 키 비움)
   - 대조 스크립트 `research/freqtrade_m3/compare.py`, 결과 `research/freqtrade_m3/RESULT.md`
+- 🔥 V1 15분 VWMA100 돌파 롱·🔥 V2 15분 VWMA100 돌파 숏 이식판(`BulljangV.py`)은 `README_V1V2.md`.
 
 ## 1. M3 정의 (원본 `rules.M3` · `core.replay` 그대로)
 | 항목 | 값 |

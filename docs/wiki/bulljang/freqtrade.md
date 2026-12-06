@@ -13,6 +13,7 @@
   - 바이낸스 1분봉은 Freqtrade 가 최대 2,494개만 받아 15분봉을 보조 시간봉으로 따로 받음.
   - 진입 시가 손절폭 취소·14일 청산·같은 자리 세 번째는 이번 데이터에 안 나와 코드로만 옮김.
 - 원칙: 대조는 옮김 확인용. 성과 숫자로 규칙을 바꾸자고 하지 않음.
+- 🔥 V1 15분 VWMA100 돌파 롱·🔥 V2 15분 VWMA100 돌파 숏 이식은 [freqtrade-v1v2.md](freqtrade-v1v2.md) (2026-12-07).
 
 ---
 약어 풀이 — SOXL: Direxion Daily Semiconductor Bull 3X, 미국 반도체 지수를 하루 3배로 따라가는 ETF · ETF: Exchange Traded Fund, 거래소에서 사고파는 지수 펀드 · USDT: 테더, 1달러에 맞춘 코인
