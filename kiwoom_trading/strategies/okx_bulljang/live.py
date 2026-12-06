@@ -432,7 +432,10 @@ def close_demo(cli: okx_demo.OkxDemoClient, demo: DemoState, code: str, reason: 
         try:
             cli.cancel_algo(demo.inst, p["algo"])
         except okx_demo.OkxError as e:
-            o = _algo_fill(cli, demo.inst, cli.get_algo(p["algo"]))
+            try:                                         # 손절이 막 바뀐 직후엔 조회가 잠깐 51603(없음)을 줄 수 있음
+                o = _algo_fill(cli, demo.inst, cli.get_algo(p["algo"]))
+            except okx_demo.OkxError:
+                o = None
             if o is None:
                 logging.warning("손절 주문 취소 실패 %s: %s", p["algo"], e)
             else:

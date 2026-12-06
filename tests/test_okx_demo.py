@@ -445,6 +445,14 @@ def test_open_canceled_without_fill_uses_new_order_id():
     assert e["type"] == "open" and kw["cl_ord_id"].endswith("or1") and kw["algo_cl_id"].endswith("sr1")
 
 
+def test_close_goes_on_when_stop_lookup_says_not_found():
+    demo, ex = live.DemoState(inst="BTC-USDT-SWAP"), Exchange([("fill", 100050), ("fill", 101000)])
+    live.open_demo(ex, demo, OPEN_M3, 100000.0, BTC)
+    ex.algos.clear()                                          # 취소 직후 조회가 잠깐 51603(없음)을 주는 경우 (모의 계정에서 봄)
+    e = live.close_demo(ex, demo, "M3", "손절", [], [], BTC)
+    assert e["type"] == "close" and ex.pos[1] == 0
+
+
 def test_reconcile_warns_on_mismatch():
     demo, ex = live.DemoState(inst="MU-USDT-SWAP"), Exchange([("fill", 737)])
     live.open_demo(ex, demo, {**OPEN_M3, "stop": 720.0}, 737.0, {**BTC, "ctVal": 1.0, "tickSz": 0.01})
