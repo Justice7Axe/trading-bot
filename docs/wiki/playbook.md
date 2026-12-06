@@ -126,6 +126,7 @@
 
 그 밖에 따로 도는 것:
 - 🔥 **불장단타왕 SOXLUSDT 가상 매매** (2026-11-29~, 지금 도는 유일한 매매) — 기법별 1,000 USDT 1배·2배 가상 장부, 1분봉 재생, 작업 `EllieTrading_CryptoAlign`, 일지 `docs/journal/crypto/bulljang-SOXLUSDT-*.md`, 리포트 `data/reports/crypto_bulljang_SOXLUSDT.html`. [bulljang.md](bulljang/README.md)
+- 🔌 **불장단타왕 OKX 모의거래 BTC-USDT-SWAP** (2026-12-06 코드 준비, 키 넣고 `OKX_DEMO_ON=1` 켜야 시작) — 같은 규칙(🔥 M3 15분 골든크로스 · 🔥 V1 15분 VWMA100 돌파 롱 · 🔥 V2 15분 VWMA100 돌파 숏)으로 OKX 모의 계좌에 실제 모의 주문, 장부 `data/okx_demo/bulljang_BTC-USDT-SWAP/`. [okx-demo.md](bulljang/okx-demo.md)
 - ⏹ 🪜 **코인 선물 재정배열** (SOXLUSDT·MUUSDT, 15분봉 60·120선) — 2026-11-29 멈춤 (새 진입 없음, 들고 있던 MUUSDT 1건만 정리). [after-align.md](after-align/README.md)
 - 🧱 **저항 재시험 후보** — 2️⃣ 저항 돌파 대상 목록. ⏹ 12-05 2️⃣ 저항 돌파를 접어 20:00 텔레그램 안 보냄 (`run_daily.build_daily_report`).
 - 💰 **10만 원 가상 계좌** — 2026-10-27 사용자가 끔 (실전과 하는 일이 같음, 기록은 남음). 12-05 접은 목록에도 넣음 (기록 합계 −0.2만).
@@ -211,6 +212,7 @@
 | 주간 정리 | `docs/journal/week-YYYY-Www.md` |
 | 복기 노트 | `docs/journal/review-YYYY-MM-DD.md` (스킬 `trade-journal`) |
 | 코인 선물 매매일지 | `docs/journal/crypto/` (🔥 불장단타왕 `bulljang-SOXLUSDT-YYYY-MM-DD.md`, 매일 09:15) |
+| 🔌 불장단타왕 OKX 모의 장부·리포트 | `data/okx_demo/bulljang_<종목>/` (신호 장부 `trades.csv`·모의 체결 `demo_trades.csv`), `data/reports/okx_demo_bulljang_<종목>.html` |
 | 🔥 불장단타왕 가상 장부·리포트 | `data/crypto_paper/bulljang_SOXLUSDT/state.json·trades.csv`, `data/reports/crypto_bulljang_SOXLUSDT.html` |
 | 🔴 실전 성과 리포트 | 매일 15:45 텔레그램 (`execution/real_report.py`) |
 | 🟢 모의 리포트 · 🧾 매매별 가상 계좌 표 | 15:40·19:55 텔레그램 (`paper.py`) |
