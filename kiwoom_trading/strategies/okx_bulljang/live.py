@@ -1,4 +1,4 @@
-"""🔥 불장단타왕 OKX 모의거래(Demo Trading) — BTC-USDT-SWAP (2026-12-06~, 종목은 설정값).
+"""🔥 불장단타왕 OKX 모의거래(Demo Trading) — BTC-USDT-SWAP (2026-12-06~) · MU-USDT-SWAP 추가 (2026-12-06, 종목은 설정값).
 
 SOXL 가상 매매(crypto_bulljang)의 규칙·재생 엔진을 그대로 쓰고, 신호가 나면 OKX 모의 계좌에 실제 모의 주문을 냄.
 - 신호: OKX 실전 공개 1분봉(키 없이 받음)을 crypto_bulljang.core.replay 로 재생 → 신호 장부 trades.csv (SOXL 장부와 같은 형식).
@@ -13,11 +13,13 @@ SOXL 가상 매매(crypto_bulljang)의 규칙·재생 엔진을 그대로 쓰고
     python -m kiwoom_trading.strategies.okx_bulljang.live setup            # 키·계정 모드 확인, 포지션 모드·레버리지 맞춤
     python -m kiwoom_trading.strategies.okx_bulljang.live                  # 재생 + 모의 주문 + 텔레그램 + 리포트
     python -m kiwoom_trading.strategies.okx_bulljang.live --dry-run        # 키 없이: 재생하고 낼 주문만 출력 (저장·주문 없음)
-    python -m kiwoom_trading.strategies.okx_bulljang.live --inst MU-USDT-SWAP
+    python -m kiwoom_trading.strategies.okx_bulljang.live --inst BTC-USDT-SWAP,MU-USDT-SWAP
     python -m kiwoom_trading.strategies.okx_bulljang.live --report         # 리포트만 다시 만들기
 
 상시 실행: .env.local 에 OKX_DEMO_ON=1 을 넣으면 작업 EllieTrading_CryptoAlign(15분마다)이 부르는
-crypto_align.live 끝에서 run() 을 함께 부름 (새 예약 작업 없음). 종목은 OKX_DEMO_INST (기본 BTC-USDT-SWAP).
+crypto_align.live 끝에서 run_all() 을 함께 부름 (새 예약 작업 없음). 종목은 OKX_DEMO_INST — 쉼표 목록
+(예: BTC-USDT-SWAP,MU-USDT-SWAP), 비우면 BTC-USDT-SWAP 만. 종목마다 장부 폴더 data/okx_demo/bulljang_<종목>/ 가 따로 있고,
+한 종목이 실패해도 다음 종목은 돎. 기법 몫 1,000 USDT 는 종목마다 따로 (모의 계좌 하나를 함께 씀).
 """
 from __future__ import annotations
 
@@ -49,9 +51,23 @@ DEMO_COLS = ["code", "label", "inst", "side", "signal_t", "sig_entry", "entry_t"
 DEMO_TEXT = {"code", "label", "inst", "reason", "entry_ord", "exit_ord", "note"}
 
 
-def inst_id() -> str:
+def parse_insts(raw: str | None) -> list[str]:
+    """'BTC-USDT-SWAP, mu-usdt-swap' → ['BTC-USDT-SWAP', 'MU-USDT-SWAP'] (빈 칸·중복 뺌, 순서 유지). 비면 BTC 만."""
+    out: list[str] = []
+    for x in (raw or "").split(","):
+        x = x.strip().upper()
+        if x and x not in out:
+            out.append(x)
+    return out or [DEFAULT_INST]
+
+
+def inst_ids() -> list[str]:
     load_env()
-    return os.getenv("OKX_DEMO_INST", "").strip() or DEFAULT_INST
+    return parse_insts(os.getenv("OKX_DEMO_INST", ""))
+
+
+def inst_id() -> str:
+    return inst_ids()[0]
 
 
 def data_dir(inst: str) -> str:
@@ -492,6 +508,22 @@ def run(inst: str | None = None, telegram: bool = True, dry_run: bool = False, s
     return events
 
 
+def run_all(insts: list[str] | None = None, telegram: bool = True, dry_run: bool = False,
+            send_report: bool = False) -> list[str]:
+    """종목마다 run(). 한 종목이 실패해도 다음 종목은 돌고, 실패한 종목 목록을 돌려줌.
+    키 없음(MissingKeys)·모의 안전장치(DemoOnly)는 모든 종목에 같으니 바로 멈춤."""
+    failed = []
+    for inst in insts or inst_ids():
+        try:
+            run(inst, telegram=telegram, dry_run=dry_run, send_report=send_report)
+        except (okx_demo.MissingKeys, okx_demo.DemoOnly):
+            raise
+        except Exception:
+            logging.exception("OKX 모의 %s 실행 실패 (다음 종목은 계속)", inst)
+            failed.append(inst)
+    return failed
+
+
 def build_report(inst: str, ctx: core.Context | None = None, st: core.State | None = None, demo: DemoState | None = None) -> str:
     from kiwoom_trading.strategies.crypto_bulljang import report
     d = data_dir(inst)
@@ -504,8 +536,28 @@ def build_report(inst: str, ctx: core.Context | None = None, st: core.State | No
                         demo=load_demo_trades(inst), demo_held=held, out_name=f"okx_demo_bulljang_{inst}.html")
 
 
-def setup(inst: str) -> None:
-    """키·계정 모드 확인 → 롱/숏 포지션 모드·레버리지 맞춤 (모의 계좌에만)."""
+def margin_need(n_insts: int, n_rules: int, seed: float = SEED, lever: float = EXCHANGE_LEVER) -> tuple[float, float]:
+    """(몫 합계 = 모든 기법이 한꺼번에 들 때 명목 최대, 그때 거래소 증거금). 명목 ≤ 몫 × LEV_CAP."""
+    notional = seed * LEV_CAP * n_rules * n_insts
+    return notional, notional / lever
+
+
+def balance_warnings(insts: list[str], n_rules: int, eq: float, avail: float) -> list[str]:
+    """모의 잔고가 몫 합계·증거금보다 작을 때 경고 문장 (없으면 빈 목록)."""
+    notional, margin = margin_need(len(insts), n_rules)
+    out = []
+    if avail < margin:
+        out.append(f"⚠ 쓸 수 있는 잔고 {avail:,.0f} USDT < 모든 기법 동시 보유 증거금 {margin:,.0f} USDT "
+                   f"({EXCHANGE_LEVER}배) — 늦게 온 진입 주문은 OKX 가 증거금 부족(51008 등)으로 거절함")
+    if eq < notional:
+        out.append(f"⚠ 모의 잔고 {eq:,.0f} USDT < 몫 합계 {notional:,.0f} USDT (종목 {len(insts)}개 × 기법 {n_rules}개 × "
+                   f"{SEED:,.0f}) — 몫은 장부 안 숫자라 주문은 나가지만, 손실이 몫 합계 기준으로 쌓이면 잔고가 먼저 바닥남")
+    return out
+
+
+def setup(insts: list[str] | str) -> None:
+    """키·계정 모드 확인 → 롱/숏 포지션 모드·종목마다 레버리지 맞춤 (모의 계좌에만) → 잔고 확인."""
+    insts = [insts] if isinstance(insts, str) else list(insts)
     cli = okx_demo.OkxDemoClient()
     cfg = cli.account_config()
     lv = str(cfg.get("acctLv"))
@@ -515,24 +567,41 @@ def setup(inst: str) -> None:
     if cfg.get("posMode") != "long_short_mode":
         cli.set_position_mode("long_short_mode")
         print("포지션 모드 → long_short_mode (롱·숏 기법이 함께 들고 있을 수 있게)")
-    cli.set_leverage(inst, EXCHANGE_LEVER, TD_MODE)
-    info = okx_demo.instrument(inst)
-    print(f"{inst} 레버리지 {EXCHANGE_LEVER}배({TD_MODE}) · 계약 1개 = {info['ctVal']:g} {info['ctValCcy']} · 최소 {info['minSz']:g}계약")
-    print("USDT 잔고:", cli.balance("USDT"))
-    need = SEED * len([r for r in RULES if not r.paused])
-    print(f"기법 {len([r for r in RULES if not r.paused])}개 × {SEED:,.0f} USDT 몫 = {need:,.0f} USDT 필요 (모의 잔고가 이보다 커야 함)")
+    for inst in insts:
+        try:
+            cli.set_leverage(inst, EXCHANGE_LEVER, TD_MODE)
+            info = okx_demo.instrument(inst)
+            print(f"{inst} 레버리지 {EXCHANGE_LEVER}배({TD_MODE}) · 계약 1개 = {info['ctVal']:g} {info['ctValCcy']} · "
+                  f"최소 {info['minSz']:g}계약")
+        except okx_demo.OkxError as e:
+            print(f"⚠ {inst} 레버리지 맞추기 실패 — {e} (다른 종목은 계속)")
+    bal = cli.balance("USDT")
+    print("USDT 잔고:", bal)
+    n = len([r for r in RULES if not r.paused])
+    notional, margin = margin_need(len(insts), n)
+    print(f"종목 {len(insts)}개 × 기법 {n}개 × {SEED:,.0f} USDT 몫 = {notional:,.0f} USDT "
+          f"(모두 한꺼번에 들 때 증거금 {margin:,.0f} USDT, {EXCHANGE_LEVER}배)")
+
+    def num(x) -> float:
+        try:
+            return float(x)
+        except (TypeError, ValueError):
+            return 0.0
+    u = bal.get("USDT", {})
+    for w in balance_warnings(insts, n, num(u.get("eq")), num(u.get("availBal"))):
+        print(w)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", nargs="?", choices=["setup"])
-    ap.add_argument("--inst", help="OKX 종목 (기본 OKX_DEMO_INST 또는 BTC-USDT-SWAP)")
+    ap.add_argument("--inst", help="OKX 종목, 쉼표 목록 가능 (기본 OKX_DEMO_INST 또는 BTC-USDT-SWAP)")
     ap.add_argument("--no-telegram", action="store_true")
     ap.add_argument("--send-report", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--report", action="store_true")
     a = ap.parse_args()
-    inst = a.inst or inst_id()
+    insts = parse_insts(a.inst) if a.inst else inst_ids()
     log_dir = os.path.join(PROJECT_ROOT, "data", "logs")
     os.makedirs(log_dir, exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
@@ -540,11 +609,17 @@ def main() -> None:
                                   logging.StreamHandler()])
     try:
         if a.cmd == "setup":
-            setup(inst)
+            setup(insts)
         elif a.report:
-            print(build_report(inst))
+            for inst in insts:
+                try:
+                    print(build_report(inst))
+                except Exception:
+                    logging.exception("OKX 모의 %s 리포트 실패 (다음 종목은 계속)", inst)
         else:
-            run(inst, telegram=not a.no_telegram, dry_run=a.dry_run, send_report=a.send_report)
+            failed = run_all(insts, telegram=not a.no_telegram, dry_run=a.dry_run, send_report=a.send_report)
+            if failed:
+                raise SystemExit(f"실패한 종목: {failed}")
     except okx_demo.MissingKeys as e:
         raise SystemExit(str(e))
 

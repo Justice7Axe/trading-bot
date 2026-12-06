@@ -376,6 +376,77 @@ def test_report_shows_demo_table():
             report.PROJECT_ROOT = old
 
 
+# ── 종목 여러 개 (2026-12-06 MU-USDT-SWAP 추가) ──────────────────
+def test_parse_insts_list_and_default():
+    assert live.parse_insts("BTC-USDT-SWAP,MU-USDT-SWAP") == ["BTC-USDT-SWAP", "MU-USDT-SWAP"]
+    assert live.parse_insts(" mu-usdt-swap , BTC-USDT-SWAP,,MU-USDT-SWAP ") == ["MU-USDT-SWAP", "BTC-USDT-SWAP"]
+    assert live.parse_insts("") == ["BTC-USDT-SWAP"] and live.parse_insts(None) == ["BTC-USDT-SWAP"]
+    assert live.parse_insts(" , ") == ["BTC-USDT-SWAP"]
+    old_env, old_load = dict(os.environ), live.load_env
+    live.load_env = lambda: None
+    try:
+        os.environ.pop("OKX_DEMO_INST", None)
+        assert live.inst_ids() == ["BTC-USDT-SWAP"] and live.inst_id() == "BTC-USDT-SWAP"     # 기본값은 BTC 만
+        os.environ["OKX_DEMO_INST"] = "BTC-USDT-SWAP,MU-USDT-SWAP"
+        assert live.inst_ids() == ["BTC-USDT-SWAP", "MU-USDT-SWAP"]
+    finally:
+        live.load_env = old_load
+        os.environ.clear()
+        os.environ.update(old_env)
+
+
+def test_run_all_continues_after_one_inst_fails():
+    old_run, seen = live.run, []
+
+    def fake_run(inst, **kw):
+        seen.append(inst)
+        if inst == "BTC-USDT-SWAP":
+            raise okx_demo.OkxError("51008", "증거금 부족")
+    live.run = fake_run
+    try:
+        failed = live.run_all(["BTC-USDT-SWAP", "MU-USDT-SWAP"], telegram=False)
+        assert seen == ["BTC-USDT-SWAP", "MU-USDT-SWAP"] and failed == ["BTC-USDT-SWAP"]
+        live.run = lambda inst, **kw: (_ for _ in ()).throw(okx_demo.MissingKeys("키 없음"))
+        _raises(okx_demo.MissingKeys, live.run_all, ["BTC-USDT-SWAP", "MU-USDT-SWAP"], telegram=False)   # 키 문제는 바로 멈춤
+        live.run = lambda inst, **kw: (_ for _ in ()).throw(okx_demo.DemoOnly("실전 키"))
+        _raises(okx_demo.DemoOnly, live.run_all, ["MU-USDT-SWAP"], telegram=False)
+    finally:
+        live.run = old_run
+
+
+def test_inst_ledgers_are_separate_folders():
+    with tempfile.TemporaryDirectory() as d:
+        old = live.PROJECT_ROOT
+        live.PROJECT_ROOT = d
+        try:
+            a, b = live.data_dir("BTC-USDT-SWAP"), live.data_dir("MU-USDT-SWAP")
+            assert a.endswith(os.path.join("okx_demo", "bulljang_BTC-USDT-SWAP")) and a != b
+        finally:
+            live.PROJECT_ROOT = old
+
+
+def test_public_get_retries_on_rate_limit():
+    replies = [{"code": "50011", "msg": "Too Many Requests"}, {"code": "0", "data": [1]}]
+    old_http, old_sleep = okx_demo._http, okx_demo.time.sleep
+    okx_demo._http = lambda *a, **k: replies.pop(0)
+    okx_demo.time.sleep = lambda s: None
+    try:
+        assert okx_demo.public_get("/api/v5/market/ticker", {"instId": "MU-USDT-SWAP"}) == [1] and not replies
+        okx_demo._http = lambda *a, **k: {"code": "50011", "msg": "Too Many Requests"}
+        assert _raises(okx_demo.OkxError, okx_demo.public_get, "/api/v5/market/ticker").code == "50011"
+    finally:
+        okx_demo._http, okx_demo.time.sleep = old_http, old_sleep
+
+
+def test_balance_warnings():
+    assert live.margin_need(2, 3) == (6000.0, 2000.0)                 # 명목 6,000 · 3배 증거금 2,000
+    assert live.balance_warnings(["BTC-USDT-SWAP"], 3, 5000, 5000) == []
+    w = live.balance_warnings(["BTC-USDT-SWAP", "MU-USDT-SWAP"], 3, 5000, 5000)
+    assert len(w) == 1 and "몫 합계 6,000" in w[0]                     # 주문은 나감, 몫 합계만 넘음
+    w = live.balance_warnings(["BTC-USDT-SWAP", "MU-USDT-SWAP"], 3, 5000, 1500)
+    assert len(w) == 2 and "증거금 2,000" in w[0]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
