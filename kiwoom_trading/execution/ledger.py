@@ -134,21 +134,22 @@ class Ledger:
 
     # ------------------------------------------------------------ 매수
     def buy(self, now: datetime, code: str, name: str, price: float, plan: Plan, note: str = "",
-            qty: Optional[int] = None, extra: str = "", quiet: bool = False) -> Optional[str]:
-        """잔고 ÷ slots 만큼(정수 주) 가상 매수. 하루 종목 수가 찼거나 오늘 이미 산 종목이면 안 산다."""
+            qty: Optional[int] = None, extra: str = "", quiet: bool = False, repeat: bool = False) -> Optional[str]:
+        """잔고 ÷ slots 만큼(정수 주) 가상 매수. 하루 종목 수가 찼거나 오늘 이미 산 종목이면 안 산다.
+        repeat=True: 하루 여러 번 사고파는 매매(✂️ 5·10선 교차 인버스) — 하루 종목 수·오늘 산 종목 확인을 건너뛰고 id 에 분까지 넣음 (보유 확인은 매매법이 함)."""
         if halt.halted() and not self.ignore_halt:   # ⏸ 국장 매매 전부 멈춤 (2026-11-29 사용자, TRADING_HALT) — 모든 가상 장부 새 매수 0, manage(매도)는 그대로
             logging.info("%s·%s 가상 매수 안 함 %s — %s", self.tag, self.book, name, halt.SKIP_REASON)
             return None
         if retired.book_retired(self.book):   # ⏹ 2026-12-05 사용자 '손실낸 22개 매매 모두를 빼줘' — 접은 장부는 새 가상 매수 안 함, manage(매도)는 그대로
             logging.info("%s·%s 가상 매수 안 함 %s — %s", self.tag, self.book, name, retired.SKIP_REASON)
             return None
-        if self.full() or self.bought_today(code):
+        if not repeat and (self.full() or self.bought_today(code)):
             return None
         cash = self.cash()
         qty = qty if qty is not None else int(cash / self.slots // price)
         if qty < 1:
             return None
-        tid = f"{now:%Y%m%d}-{code}-{self.book}"
+        tid = f"{now:%Y%m%d%H%M}-{code}-{self.book}" if repeat else f"{now:%Y%m%d}-{code}-{self.book}"
         self.conn.execute("""INSERT OR REPLACE INTO ledger_trades (id, book, date, code, name, buy_ts, buy_price, qty, plan, part_qty, status, note)
                              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'open', ?)""",
                           [tid, self.book, self.today, code, name, now.replace(tzinfo=None), float(price), qty, plan.dumps(), note])
