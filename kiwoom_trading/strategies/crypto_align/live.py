@@ -191,12 +191,13 @@ def main() -> None:
             logging.exception("crypto_bulljang 실행 실패")
             failed.append("bulljang")
         # 🔥 불장단타왕 OKX 모의거래 (2026-12-06~) — .env.local 에 OKX_DEMO_ON=1 일 때만 (키는 OKX_DEMO_*)
+        # 종목은 OKX_DEMO_INST 쉼표 목록, 한 종목이 실패해도 다른 종목은 돎
         from kiwoom_trading.common.daily_store import load_env
         load_env()
         if os.getenv("OKX_DEMO_ON", "").strip() == "1":
             try:
                 from kiwoom_trading.strategies.okx_bulljang import live as okx_live
-                okx_live.run(telegram=not a.no_telegram, send_report=a.send_report)
+                failed += [f"okx_demo:{i}" for i in okx_live.run_all(telegram=not a.no_telegram, send_report=a.send_report)]
             except Exception:
                 logging.exception("okx_bulljang 실행 실패")
                 failed.append("okx_demo")
