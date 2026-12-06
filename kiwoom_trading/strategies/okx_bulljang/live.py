@@ -303,6 +303,57 @@ def _fee(o: dict) -> float:
         return 0.0
 
 
+def _filled(o: dict) -> float:
+    try:
+        return float(o.get("accFillSz") or 0)
+    except ValueError:
+        return 0.0
+
+
+def _done(o: dict) -> bool:
+    return o.get("state") in ("filled", "canceled", "mmp_canceled")
+
+
+def remaining(p: dict) -> float:
+    """이 기법 몫 중 아직 거래소에 남은 계약 수 (원래 수량 − 일부 청산된 수량)."""
+    return max(float(p["sz"]) - sum(x["sz"] for x in p.get("exits", [])), 0.0)
+
+
+def _find_order(cli, inst: str, base: str, skip_ids: set) -> tuple[str, dict]:
+    """주문 번호 base, base+'r1', … 중 이어 쓸 주문 (cl, 주문) 또는 새로 낼 번호 (cl, {}).
+    체결 없이 취소된 주문·이미 장부에 적은 주문(skip_ids)은 건너뛰고 다음 번호로 감 → 같은 취소 주문을 계속 읽지 않음."""
+    for i in range(20):
+        cl = base if i == 0 else f"{base}r{i}"
+        try:
+            o = cli.get_order(inst, cl_ord_id=cl)
+        except okx_demo.OkxError:
+            o = {}
+        if not o.get("ordId"):
+            return cl, {}
+        if o["ordId"] in skip_ids or (_done(o) and o.get("state") != "filled" and _filled(o) <= 0):
+            continue
+        return cl, o
+    raise RuntimeError(f"주문 번호 {base} 다시 낸 횟수가 너무 많음")
+
+
+def _restop(cli, inst: str, p: dict, info: dict, cancel_old: bool) -> str:
+    """남은 수량만큼 거래소 손절(조건부 주문)을 새로 걺. 새 손절 번호를 p['algo'] 에 적음."""
+    if cancel_old:
+        try:
+            cli.cancel_algo(inst, p["algo"])
+        except okx_demo.OkxError as e:
+            logging.warning("손절 주문 취소 실패 %s: %s", p["algo"], e)
+    rem = remaining(p)
+    if rem <= 0:
+        return ""
+    n = p.get("algo_n", 0) + 1
+    algo = f"{_cl(p['code'], p['signal_t'], 's')}{n}"
+    cli.place_stop(inst_id=inst, side="sell" if p["side"] > 0 else "buy", pos_side="long" if p["side"] > 0 else "short",
+                   sz=_fmt(rem, info["lotSz"]), sl_trigger=_fmt(p["stop"], info["tickSz"]), td_mode=TD_MODE, algo_cl_id=algo)
+    p["algo"], p["algo_n"] = algo, n
+    return f"거래소 손절 {p['stop']:,.2f} 를 남은 {_fmt(rem, info['lotSz'])}계약만큼 다시 걺"
+
+
 def open_demo(cli: okx_demo.OkxDemoClient, demo: DemoState, a: dict, px: float, info: dict) -> dict:
     d = demo.book(a["code"])
     side = a["side"]
@@ -310,29 +361,34 @@ def open_demo(cli: okx_demo.OkxDemoClient, demo: DemoState, a: dict, px: float, 
     if not sz:
         d.last_sig = a["signal_t"]
         return {"type": "skip", "code": a["code"], "why": f"손절폭 {dist * 100:.2f}% 또는 수량 부족 — 모의 진입 안 함"}
-    cl, algo = _cl(a["code"], a["signal_t"], "o"), _cl(a["code"], a["signal_t"], "s")
+    base = _cl(a["code"], a["signal_t"], "o")
     stop_px = _fmt(round(a["stop"] / info["tickSz"]) * info["tickSz"], info["tickSz"])
-    try:
-        o = cli.get_order(demo.inst, cl_ord_id=cl)          # 지난번 실행이 주문만 내고 끊겼으면 그 주문을 이어 씀
-    except okx_demo.OkxError:
-        o = {}
-    if not o.get("ordId"):
+    cl, o = _find_order(cli, demo.inst, base, set())        # 지난번 실행이 주문만 내고 끊겼으면 그 주문을 이어 씀
+    algo = _cl(a["code"], a["signal_t"], "s") + cl[len(base):]
+    if not o:
         r = cli.place_order(inst_id=demo.inst, side="buy" if side > 0 else "sell", sz=sz, ord_type="market",
                             pos_side="long" if side > 0 else "short", td_mode=TD_MODE, cl_ord_id=cl,
                             sl_trigger=stop_px, algo_cl_id=algo)
         o = {"ordId": r["ordId"]}
     o = cli.wait_filled(demo.inst, o["ordId"])
-    if o.get("state") != "filled":
+    filled = _filled(o)
+    if not _done(o) or filled <= 0:                          # 체결 없이 취소 → 다음 실행은 새 주문 번호로 다시 냄
         return {"type": "error", "code": a["code"], "why": f"진입 주문 상태 {o.get('state')} (ordId {o.get('ordId')})"}
-    fill = float(o["avgPx"])
-    filled = o.get("accFillSz") or sz
     d.last_sig = a["signal_t"]                               # 실패하면 안 적음 → 다음 실행이 clOrdId 로 이어 받거나 다시 냄
     d.pos = {"code": a["code"], "side": side, "signal_t": a["signal_t"], "sig_entry": a.get("sig_entry"),
-             "entry_t": int(o.get("fillTime") or time.time() * 1000), "entry": fill, "sz": filled,
-             "ct_val": info["ctVal"], "stop": float(stop_px), "fee": _fee(o), "ord_id": o["ordId"], "algo": algo,
-             "note": a.get("note", ""), "cash0": d.cash}
-    return {"type": "open", "code": a["code"], "side": side, "price": fill, "sz": filled, "qty": float(filled) * info["ctVal"],
-            "stop": float(stop_px), "ref": px}
+             "entry_t": int(o.get("fillTime") or time.time() * 1000), "entry": float(o["avgPx"]),
+             "sz": _fmt(filled, info["lotSz"]), "ct_val": info["ctVal"], "stop": float(stop_px), "fee": _fee(o),
+             "ord_id": o["ordId"], "algo": algo, "note": a.get("note", ""), "cash0": d.cash}
+    e = {"type": "open", "code": a["code"], "side": side, "price": d.pos["entry"], "sz": d.pos["sz"],
+         "qty": filled * info["ctVal"], "stop": float(stop_px), "ref": px}
+    if o.get("state") != "filled":                           # 가격 제한 등으로 일부만 체결되고 나머지 취소
+        e["partial"] = f"{sz}계약 중 {d.pos['sz']}계약만 체결 (나머지 취소)"
+        try:
+            e["partial"] += " · " + _restop(cli, demo.inst, d.pos, info, cancel_old=True)
+        except Exception as ex:
+            logging.exception("일부 체결 뒤 손절 다시 걸기 실패")
+            e["partial"] += f" · 손절 다시 걸기 실패: {ex}"
+    return e
 
 
 def _algo_fill(cli, inst: str, algo: dict) -> dict | None:
@@ -346,8 +402,21 @@ def _algo_fill(cli, inst: str, algo: dict) -> dict | None:
     return o if o.get("state") == "filled" else None
 
 
+def _add_exit(p: dict, o: dict) -> None:
+    """청산 체결(전부·일부)을 포지션에 적음. 같은 주문은 한 번만."""
+    ex = p.setdefault("exits", [])
+    if o.get("ordId") and any(x["ord"] == o["ordId"] for x in ex):
+        return
+    f = min(_filled(o) or remaining(p), remaining(p))
+    if f > 0:
+        ex.append({"sz": f, "px": float(o["avgPx"]), "fee": _fee(o), "t": int(o.get("fillTime") or time.time() * 1000),
+                   "ord": o.get("ordId", "")})
+
+
 def close_demo(cli: okx_demo.OkxDemoClient, demo: DemoState, code: str, reason: str,
-               rates: list[tuple[int, float]], sig_trades: list[dict]) -> dict | None:
+               rates: list[tuple[int, float]], sig_trades: list[dict], info: dict | None = None) -> dict | None:
+    """기법 몫 청산. 손절 주문을 먼저 취소하고(같은 방향 다른 기법 몫을 닫지 않게) 시장가로 닫음.
+    청산이 거절·실패하거나 일부만 체결되면 남은 수량만큼 손절을 다시 걸고 다음 실행에 다시 시도함 → 손절 없이 남지 않음."""
     d = demo.book(code)
     p = d.pos
     if not p:
@@ -361,7 +430,7 @@ def close_demo(cli: okx_demo.OkxDemoClient, demo: DemoState, code: str, reason: 
         reason = "거래소 손절 (모의)"
     else:
         try:
-            cli.cancel_algo(demo.inst, p["algo"])            # 같은 방향 다른 기법 몫을 닫지 않게 손절 주문 먼저 취소
+            cli.cancel_algo(demo.inst, p["algo"])
         except okx_demo.OkxError as e:
             o = _algo_fill(cli, demo.inst, cli.get_algo(p["algo"]))
             if o is None:
@@ -369,32 +438,50 @@ def close_demo(cli: okx_demo.OkxDemoClient, demo: DemoState, code: str, reason: 
             else:
                 reason = "거래소 손절 (모의)"
         if o is None:
-            cl = _cl(code, p["signal_t"], "c")
+            info = info or okx_demo.instrument(demo.inst)
             try:
-                o = cli.get_order(demo.inst, cl_ord_id=cl)
-            except okx_demo.OkxError:
-                o = {}
-            if not o.get("ordId"):
-                r = cli.place_order(inst_id=demo.inst, side="sell" if p["side"] > 0 else "buy", sz=p["sz"],
-                                    ord_type="market", pos_side="long" if p["side"] > 0 else "short",
-                                    td_mode=TD_MODE, cl_ord_id=cl)
-                o = {"ordId": r["ordId"]}
-            o = cli.wait_filled(demo.inst, o["ordId"])
-            if o.get("state") != "filled":
-                return {"type": "error", "code": code, "why": f"청산 주문 상태 {o.get('state')} (ordId {o.get('ordId')})"}
+                cl, o = _find_order(cli, demo.inst, _cl(code, p["signal_t"], "c"), {x["ord"] for x in p.get("exits", [])})
+                if not o:
+                    r = cli.place_order(inst_id=demo.inst, side="sell" if p["side"] > 0 else "buy",
+                                        sz=_fmt(remaining(p), info["lotSz"]), ord_type="market",
+                                        pos_side="long" if p["side"] > 0 else "short", td_mode=TD_MODE, cl_ord_id=cl)
+                    o = {"ordId": r["ordId"]}
+                o = cli.wait_filled(demo.inst, o["ordId"])
+                if _done(o) and _filled(o) > 0:
+                    _add_exit(p, o)
+                why = f"청산 주문 상태 {o.get('state')} (ordId {o.get('ordId')})"
+            except Exception as ex:
+                logging.exception("OKX 모의 %s 청산 주문 실패", code)
+                why = f"청산 주문 실패: {ex}"
+            if remaining(p) > 1e-9:                          # 거절·일부 체결 → 남은 수량에 손절 다시 걸고 다음 실행에 다시
+                try:
+                    stop_txt = _restop(cli, demo.inst, p, info, cancel_old=False)
+                except Exception as ex:
+                    logging.exception("손절 다시 걸기 실패 %s", code)
+                    stop_txt = f"손절 다시 걸기도 실패: {ex} — OKX 모의 화면에서 직접 확인"
+                done = sum(x["sz"] for x in p.get("exits", []))
+                part = f"{_fmt(done, info['lotSz'])}계약 청산됨, " if done else ""
+                return {"type": "error", "code": code, "why": f"{why} — {part}남은 {_fmt(remaining(p), info['lotSz'])}계약 · "
+                                                              f"{stop_txt} · 다음 실행에 다시 청산"}
+            o = None
     tr = settle(d, o, reason, rates, sig_trades, demo.inst)
     return {"type": "close", "code": code, **tr}
 
 
-def settle(d: DemoBook, o: dict, reason: str, rates: list[tuple[int, float]], sig_trades: list[dict], inst: str) -> dict:
-    """청산 체결 → 모의 장부 한 줄 (손익 = 가격 차 × 수량 − 수수료 + 펀딩, 펀딩은 실제 비율 × 진입 명목 추정)."""
+def settle(d: DemoBook, o: dict | None, reason: str, rates: list[tuple[int, float]], sig_trades: list[dict], inst: str) -> dict:
+    """청산 체결(여러 번 나눠 체결됐으면 모두) → 모의 장부 한 줄.
+    손익 = 가격 차 × 수량 − 수수료 + 펀딩, 청산가는 나눠 체결된 값의 수량 가중 평균, 펀딩은 실제 비율 × 진입 명목 추정."""
     p = d.pos
-    exit_px = float(o["avgPx"])
-    exit_t = int(o.get("fillTime") or time.time() * 1000)
-    qty = float(p["sz"]) * p["ct_val"]
+    if o is not None:
+        _add_exit(p, o)
+    ex = p.get("exits", [])
+    exit_sz = sum(x["sz"] for x in ex)
+    exit_px = sum(x["px"] * x["sz"] for x in ex) / exit_sz
+    exit_t = max(x["t"] for x in ex)
+    qty = exit_sz * p["ct_val"]
     notional = qty * p["entry"]
     gross = p["side"] * (exit_px - p["entry"]) * qty
-    fee = p["fee"] + _fee(o)
+    fee = p["fee"] + sum(x["fee"] for x in ex)
     fund = -sum(p["side"] * r * notional for t, r in rates if p["entry_t"] < t <= exit_t)
     pnl = gross - fee + fund
     sig_entry = p.get("sig_entry")
@@ -403,21 +490,43 @@ def settle(d: DemoBook, o: dict, reason: str, rates: list[tuple[int, float]], si
     cash0 = p.get("cash0", d.cash)
     d.cash = max(d.cash + pnl, 0.0)
     tr = {"code": p["code"], "label": label(p["code"]), "inst": inst, "side": p["side"], "signal_t": p["signal_t"],
-          "sig_entry": sig_entry, "entry_t": p["entry_t"], "entry": p["entry"], "sz": float(p["sz"]), "qty": qty,
+          "sig_entry": sig_entry, "entry_t": p["entry_t"], "entry": p["entry"], "sz": exit_sz, "qty": qty,
           "notional": notional, "stop": p["stop"], "exit_t": exit_t, "exit": exit_px, "reason": reason, "fee": fee,
           "fund": fund, "gross": gross, "pnl": pnl, "net": pnl / cash0 if cash0 else 0.0, "cash": d.cash,
-          "entry_ord": p["ord_id"], "exit_ord": o.get("ordId", ""), "note": p.get("note", "")}
+          "entry_ord": p["ord_id"], "exit_ord": "+".join(x["ord"] for x in ex), "note": p.get("note", "")}
     d.pos = None
     return tr
 
 
+def reconcile(cli, demo: DemoState) -> list[str]:
+    """거래소 포지션(롱·숏 계약 수)과 모의 장부의 남은 수량 합을 대조 → 어긋나면 경고 문장."""
+    want = {1: 0.0, -1: 0.0}
+    for b in demo.books.values():
+        if b.pos:
+            want[b.pos["side"]] += remaining(b.pos)
+    have = {1: 0.0, -1: 0.0}
+    for x in cli.positions(demo.inst):
+        try:
+            n = float(x.get("pos") or 0)
+        except ValueError:
+            continue
+        ps = x.get("posSide")
+        side = 1 if ps == "long" else -1 if ps == "short" else (1 if n > 0 else -1)
+        have[side] += abs(n)
+    return [f"⚠ {demo.inst} 거래소 {side_txt(s)} {have[s]:g}계약 ≠ 모의 장부 {want[s]:g}계약 — OKX 모의 화면에서 확인"
+            for s in (1, -1) if abs(have[s] - want[s]) > 1e-6]
+
+
 # ── 알림 ──────────────────────────────────────────────────────────
 def event_line(e: dict) -> str:
+    if e["type"] == "warn":
+        return e["why"]
     name = label(e["code"])
     if e["type"] == "open":
         diff = (e["price"] / e["ref"] - 1) * 100 if e.get("ref") else 0.0
         return (f"{name} {side_txt(e['side'])} OKX 모의 진입 {e['price']:,.1f} · {e['sz']}계약({e['qty']:g}) · "
-                f"거래소 손절 {e['stop']:,.1f} (실전 캔들 {e['ref']:,.1f} 대비 {diff:+.3f}%)")
+                f"거래소 손절 {e['stop']:,.1f} (실전 캔들 {e['ref']:,.1f} 대비 {diff:+.3f}%)"
+                + (f" · ⚠ {e['partial']}" if e.get("partial") else ""))
     if e["type"] == "close":
         return (f"{name} {side_txt(e['side'])} OKX 모의 청산 ({e['reason']}) {e['entry']:,.1f} → {e['exit']:,.1f} · "
                 f"손익 {e['pnl']:+,.2f} USDT ({e['net'] * 100:+.2f}%, 수수료 {e['fee']:.2f}·펀딩 {e['fund']:+.2f}) · 몫 {e['cash']:,.1f}")
@@ -461,7 +570,7 @@ def run(inst: str | None = None, telegram: bool = True, dry_run: bool = False, s
     for a in acts:                               # 청산 먼저 (같은 기법이 닫고 바로 새로 들어갈 수 있음)
         try:
             if a["act"] == "close":
-                e = close_demo(cli, demo, a["code"], a["reason"], rates, all_sig)
+                e = close_demo(cli, demo, a["code"], a["reason"], rates, all_sig, info)
                 if e and e["type"] == "close":
                     closed.append({k: v for k, v in e.items() if k != "type"})
             elif a["act"] == "open":
@@ -491,6 +600,12 @@ def run(inst: str | None = None, telegram: bool = True, dry_run: bool = False, s
     if closed:
         _append_csv(os.path.join(d, "demo_trades.csv"), DEMO_COLS, closed)
     _save_json(os.path.join(d, "demo_state.json"), demo.to_json())
+    try:                                         # 매 실행 거래소 포지션 ↔ 장부 수량 대조
+        for w in reconcile(cli, demo):
+            logging.warning(w)
+            events.append({"type": "warn", "code": "", "why": w})
+    except Exception:
+        logging.exception("OKX 모의 %s 포지션 대조 실패", inst)
     for e in events:
         logging.info("🔥 OKX 모의 %s", e)
 

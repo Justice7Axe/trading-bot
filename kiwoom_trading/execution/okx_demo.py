@@ -237,6 +237,20 @@ class OkxDemoClient:
     def fills(self, inst_id: str, ord_id: str) -> list[dict]:
         return self.request("GET", "/api/v5/trade/fills", {"instType": "SWAP", "instId": inst_id, "ordId": ord_id})
 
+    def place_stop(self, inst_id: str, side: str, pos_side: str, sz: str, sl_trigger: str, td_mode: str = "cross",
+                   algo_cl_id: str | None = None) -> dict:
+        """따로 거는 거래소 손절 (조건부 주문, 손절가 닿으면 시장가로 그 수량만 닫음)."""
+        if side not in ("buy", "sell") or pos_side not in ("long", "short"):
+            raise ValueError(f"{side} {pos_side}")
+        b = {"instId": inst_id, "tdMode": td_mode, "side": side, "posSide": pos_side, "ordType": "conditional",
+             "sz": str(sz), "slTriggerPx": str(sl_trigger), "slOrdPx": "-1", "slTriggerPxType": "last"}
+        if algo_cl_id:
+            b["algoClOrdId"] = algo_cl_id
+        r = (self.request("POST", "/api/v5/trade/order-algo", body=b) or [{}])[0]
+        if str(r.get("sCode", "0")) != "0":
+            raise OkxError(r.get("sCode"), r.get("sMsg", ""), r)
+        return r
+
     def get_algo(self, algo_cl_id: str) -> dict:
         return (self.request("GET", "/api/v5/trade/order-algo", {"algoClOrdId": algo_cl_id}) or [{}])[0]
 
