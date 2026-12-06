@@ -78,6 +78,7 @@ from kiwoom_trading.strategies.event_scenario.live import TRUST_KIND, EventScena
 from kiwoom_trading.strategies.after_grind.live import AfterGrindBook
 from kiwoom_trading.strategies.us_couple.live import UsCoupleBook
 from kiwoom_trading.strategies.flow_after_dip.live import FlowAfterDipBook
+from kiwoom_trading.strategies.inverse_split.live import InverseCrossBook, WeakInverseBook
 from kiwoom_trading.strategies.qullamaggie.live import QullaBook, QullaContext, rank_universe as qulla_rank
 from kiwoom_trading.screener.market_regime import MarketRegime
 from kiwoom_trading.screener.surge_groups import SurgeGroups
@@ -1135,6 +1136,21 @@ def main() -> int:
             logging.info("수급 애프터 눌림 종배 장부: 보유 %s건, 잔고 %s원", len(dip.open_trades()), f"{dip.cash():,.0f}")
         except Exception:
             logging.exception("수급 애프터 눌림 종배 장부 준비 실패")
+        # 하락장 인버스 두 무기 반씩 (2026-12-06 사용자 '둘 다 반씩 시작', 주문 없음) — KODEX 인버스 114800, 무기마다 500만, ⏸ 멈춤 중에도 돎.
+        # 5️⃣ 약세장 인버스(가상): 09:10 하락 흐름 보통 날 09:11~09:16 매수 +5%·−3%·다음 날 09:00 (실주문 5️⃣ 는 멈춤 그대로)
+        # ✂️ 5·10선 교차 인버스: 전날 코스피 < 60일선인 날, KRX 10분봉 5·10선 위로 교차 매수 · 아래로 교차 매도 (스킬 inverse-split)
+        try:
+            weak_v = WeakInverseBook(store, market, now.date(), regime, notify=None if args.no_telegram else send_telegram_message, us=us_ov)
+            books = books + (("5️⃣ 약세장 인버스(가상)", weak_v),)
+            logging.info("약세장 인버스(가상) 장부: 보유 %s건, 잔고 %s원", len(weak_v.open_trades()), f"{weak_v.cash():,.0f}")
+        except Exception:
+            logging.exception("약세장 인버스(가상) 장부 준비 실패")
+        try:
+            icross = InverseCrossBook(store, market, now.date(), notify=None if args.no_telegram else send_telegram_message)
+            books = books + (("✂️ 5·10선 교차 인버스", icross),)
+            logging.info("5·10선 교차 인버스 장부: 보유 %s건, 잔고 %s원", len(icross.open_trades()), f"{icross.cash():,.0f}")
+        except Exception:
+            logging.exception("5·10선 교차 인버스 장부 준비 실패")
         try:   # 🇺🇸 저녁 미국 카드 (2026-12-03 사용자 '저녁 프리장 때 참고할 미국 시장·뉴스 루틴 디테일하게') — 알림·기록만, 매매 없음.
                # 미국 프리마켓 시작+5분(겨울 18:05·서머타임 17:05)·19:40 두 번 (12-03 사용자 '겹치는 시간 최대한 집중' → 시차 순위·대형주 따로 놀기·장 마감 뒤 일정). 받기는 뒤쪽 스레드 → 스캔을 안 막음. ⏸ 멈춤 중에도 돎
             from kiwoom_trading.common.us_evening import UsEveningCard
