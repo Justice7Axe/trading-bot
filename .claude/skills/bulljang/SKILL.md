@@ -21,7 +21,8 @@ description: Ellie trading 🔥 불장단타왕 SOXLUSDT 선물 가상 매매 (2
 - `rules.py` — 기법 클래스 `signal(ctx,k)`·`manage(ctx,k,pos)`, `RULES` 목록, 각 `summary` 에 (문서)/(정의) 표시.
 - `live.py` — `run()`: 캐시 이어 받기(+ B16 용 NVDA·AMD 1분봉 `load_peers()`) → 지난번 다음 1분봉부터 재생 → `trades.csv`·`state.json` 저장 → 진입·일부 청산·청산·중단만 텔레그램 한 통 → 리포트 HTML → 00:00 UTC(한국 09:00) 넘은 첫 실행에서 끝난 날 일지·기법별 표 텔레그램 + 리포트 파일. `--check N` = 최근 N일을 새 장부로 돌려 기법별 신호 수만 출력(확인용, 저장·알림 없음).
 - `report.py` — `data/reports/crypto_bulljang_SOXLUSDT.html`(기법별 표·5분봉 차트·매매 목록·규칙 표, 게시 안 함), 일지 `docs/journal/crypto/bulljang-SOXLUSDT-YYYY-MM-DD.md`. 다시 만들기 `python -m kiwoom_trading.strategies.crypto_bulljang.report [YYYY-MM-DD] [--send]`.
-- 🧪 Freqtrade 이식판(2026-12-07, 상시 실행 없음): `freqtrade_strategies/BulljangM3.py`·`config.example.json`, 대조 `research/freqtrade_m3/` — 🔥 M3 15분 골든크로스 규칙을 바꾸면 이 전략도 같이 고치고 `compare.py` 로 다시 대조. 위키 `docs/wiki/bulljang/freqtrade.md`.
+- 🔌 Freqtrade OKX 모의 운영(2026-12-07~): 실행기 `freqtrade_strategies/okx_demo/run.py`(ETH·MU 봇 하나씩, 격리 1배·몫 1,000, 모의 키 50101 점검·ccxt 모의 모드·격리 포지션만 읽기), 작업 `EllieTrading_FreqtradeOkx_ETH`·`_MU`(`scripts/register_freqtrade_okx_task.ps1`), 스위치 `.env.local FREQTRADE_OKX_ON`, 비교 `okx_bulljang/freqtrade_compare.py`(ETH 신호 장부 `data/okx_demo/signal_ETH-USDT-SWAP/` + 하루 한 번 `data/okx_demo/freqtrade_compare/`), 기존 봇 `reconcile()` 은 교차 포지션만 셈. 시험 `python -m tests.test_freqtrade_okx_demo`.
+- 🧪 Freqtrade 이식판(2026-12-07): `freqtrade_strategies/BulljangM3.py`·`config.example.json`, 대조 `research/freqtrade_m3/` — 🔥 M3 15분 골든크로스 규칙을 바꾸면 이 전략도 같이 고치고 `compare.py` 로 다시 대조. 위키 `docs/wiki/bulljang/freqtrade.md`.
 - 실행: 새 예약 작업 없음. 작업 `EllieTrading_CryptoAlign`(15분마다 :00:40, WakeToRun)이 부르는 `crypto_align.live.main` 끝에서 `crypto_bulljang.live.run` 을 부름. 메인 폴더 코드를 돌리므로 머지 뒤 메인 폴더 `git pull` 필요.
 
 ## 체결·재생 규칙

@@ -1,7 +1,7 @@
 # 🔥 M3 15분 골든크로스 — Freqtrade 이식판
 
 - 2026-12-07 코디네이터 작업: 불장단타왕 SOXLUSDT 가상 매매의 🔥 M3 15분 골든크로스 규칙을 Freqtrade 2026.11 전략으로 그대로 옮김.
-- 상태: 파일만 둠. 상시 실행 없음, 실제 주문 없음, 키 없음. 원본 가상 장부(`kiwoom_trading/strategies/crypto_bulljang/`)·`rules.py`·`ACTIVE` 는 그대로임.
+- 상태: 2026-12-07~ OKX 모의 계좌 ETH-USDT-SWAP · MU-USDT-SWAP 에서 상시 실행 (`okx_demo/run.py`, 격리 1배, 키는 .env.local 에서 환경 변수로) — 운영 방법·안전장치·비교는 위키 `docs/wiki/bulljang/freqtrade.md` '모의 운영'. 바이낸스 예시 설정(`config.example.json`)은 키 없는 dry-run 그대로. 원본 가상 장부(`kiwoom_trading/strategies/crypto_bulljang/`)·`rules.py`·`ACTIVE` 는 그대로임.
 - 파일
   - `BulljangM3.py` — 전략 (`IStrategy`, `enter_tag` = `"M3"`)
   - `config.example.json` — 최소 설정 (dry_run, 선물, 격리 마진, 키 비움)

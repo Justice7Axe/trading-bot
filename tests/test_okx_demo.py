@@ -379,7 +379,9 @@ class Exchange:
         return {"algoId": "a", "sCode": "0"}
 
     def positions(self, inst):
-        return [{"posSide": "long", "pos": f"{self.pos[1]:.2f}"}, {"posSide": "short", "pos": f"{self.pos[-1]:.2f}"}]
+        rows = [{"posSide": "long", "mgnMode": "cross", "pos": f"{self.pos[1]:.2f}"},
+                {"posSide": "short", "mgnMode": "cross", "pos": f"{self.pos[-1]:.2f}"}]
+        return rows + [{"posSide": s, "mgnMode": "isolated", "pos": f"{n:.2f}"} for s, n in getattr(self, "iso", {}).items()]
 
     def live_stops(self):
         return {k: v["sz"] for k, v in self.algos.items() if v["state"] == "live"}
@@ -463,6 +465,18 @@ def test_reconcile_warns_on_mismatch():
     n = float(demo.book("M3").pos["sz"])
     assert len(w) == 2 and f"MU-USDT-SWAP 거래소 롱 {n + 0.5:g}계약 ≠ 모의 장부 {n:g}계약" in w[0] and "숏 0.3계약" in w[1]
     assert live.event_line({"type": "warn", "code": "", "why": w[0]}) == w[0]
+
+
+def test_reconcile_ignores_isolated_freqtrade_position():
+    """같은 MU 종목에 Freqtrade 모의 봇의 격리(isolated) 포지션이 있어도 교차(cross) 장부 대조는 경고 안 함 (2026-12-07~)."""
+    demo, ex = live.DemoState(inst="MU-USDT-SWAP"), Exchange([("fill", 737)])
+    live.open_demo(ex, demo, {**OPEN_M3, "stop": 720.0}, 737.0, {**BTC, "ctVal": 1.0, "tickSz": 0.01})
+    ex.iso = {"long": 1.35, "short": 0.2}
+    assert live.reconcile(ex, demo) == []
+    ex.pos[1] += 0.5                                          # 교차 쪽 어긋남은 그대로 잡음
+    w = live.reconcile(ex, demo)
+    assert len(w) == 1 and "롱" in w[0]
+    assert all(kw["td_mode"] == "cross" for k, kw in ex.log if k in ("place", "stop"))   # 기존 봇 주문은 모두 교차
 
 
 def test_place_stop_body_has_simulated_header():

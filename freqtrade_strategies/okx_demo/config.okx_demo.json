@@ -1,0 +1,85 @@
+{
+    "strategy": "BulljangM3",
+    "strategy_path": "freqtrade_strategies",
+    "dry_run": false,
+    "trading_mode": "futures",
+    "margin_mode": "isolated",
+    "stake_currency": "USDT",
+    "stake_amount": "unlimited",
+    "available_capital": 1000,
+    "tradable_balance_ratio": 1.0,
+    "max_open_trades": 1,
+    "timeframe": "1m",
+    "bulljang": {
+        "book_leverage": 1
+    },
+    "entry_pricing": {
+        "price_side": "other",
+        "use_order_book": true,
+        "order_book_top": 1,
+        "price_last_balance": 0.0
+    },
+    "exit_pricing": {
+        "price_side": "other",
+        "use_order_book": true,
+        "order_book_top": 1
+    },
+    "order_types": {
+        "entry": "market",
+        "exit": "market",
+        "emergency_exit": "market",
+        "force_entry": "market",
+        "force_exit": "market",
+        "stoploss": "market",
+        "stoploss_on_exchange": true,
+        "stoploss_on_exchange_interval": 60,
+        "stoploss_price_type": "last"
+    },
+    "exchange": {
+        "name": "okx",
+        "key": "",
+        "secret": "",
+        "password": "",
+        "ccxt_config": {
+            "headers": {"x-simulated-trading": "1"},
+            "options": {"sandboxMode": true}
+        },
+        "ccxt_async_config": {
+            "headers": {"x-simulated-trading": "1"},
+            "options": {"sandboxMode": true}
+        },
+        "pair_whitelist": [],
+        "pair_blacklist": []
+    },
+    "pairlists": [
+        {"method": "StaticPairList"}
+    ],
+    "unfilledtimeout": {
+        "entry": 10,
+        "exit": 10,
+        "unit": "minutes"
+    },
+    "cancel_open_orders_on_exit": false,
+    "telegram": {
+        "enabled": false,
+        "token": "",
+        "chat_id": ""
+    },
+    "api_server": {
+        "enabled": true,
+        "listen_ip_address": "127.0.0.1",
+        "listen_port": 8091,
+        "verbosity": "error",
+        "enable_openapi": false,
+        "jwt_secret_key": "",
+        "ws_token": "",
+        "CORS_origins": [],
+        "username": "",
+        "password": ""
+    },
+    "internals": {
+        "process_throttle_secs": 5
+    },
+    "initial_state": "running",
+    "force_entry_enable": false
+}

@@ -14,6 +14,7 @@
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -21,6 +22,8 @@ from pandas import DataFrame
 
 from freqtrade.persistence import Trade
 from freqtrade.strategy import IStrategy, stoploss_from_absolute
+
+logger = logging.getLogger(__name__)
 
 # ── 원본 숫자 (rules.M3 · core.py) ──
 FAST, SLOW, TREND = 25, 50, 200       # 15분봉 SMA
@@ -124,6 +127,8 @@ class BulljangM3(IStrategy):
 
     def populate_indicators(self, dataframe: DataFrame, metadata: dict) -> DataFrame:
         inf15 = self.dp.get_pair_dataframe(pair=metadata["pair"], timeframe="15m")
+        if metadata["pair"] not in self._m3:                # 첫 계산 때 한 번: 15분봉 개수 (230개 미만이면 신호 없음)
+            logger.info("M3 %s 15m candles %d (signal needs >= %d)", metadata["pair"], len(inf15), MIN_BAR15 + 1)
         df = m3_frame(dataframe, inf15)
         rows = df[df["m3_b15"].notna()]
         self._m3[metadata["pair"]] = {

@@ -95,9 +95,9 @@ def side_txt(side: int) -> str:
 
 
 # ── 시세 (OKX 실전 공개 캔들) ─────────────────────────────────────
-def load_1m(inst: str, now_ms: int | None = None) -> list[core.Bar]:
+def load_1m(inst: str, now_ms: int | None = None, folder: str | None = None) -> list[core.Bar]:
     now_ms = now_ms or int(time.time() * 1000)
-    path = os.path.join(data_dir(inst), "klines_1m.csv")
+    path = os.path.join(folder or data_dir(inst), "klines_1m.csv")
     bars: list[core.Bar] = []
     if os.path.exists(path):
         with open(path, newline="") as f:
@@ -119,8 +119,8 @@ def load_1m(inst: str, now_ms: int | None = None) -> list[core.Bar]:
     return bars
 
 
-def load_funding(inst: str) -> list[tuple[int, float]]:
-    path = os.path.join(data_dir(inst), "funding.csv")
+def load_funding(inst: str, folder: str | None = None) -> list[tuple[int, float]]:
+    path = os.path.join(folder or data_dir(inst), "funding.csv")
     rows: list[tuple[int, float]] = []
     if os.path.exists(path):
         with open(path, newline="") as f:
@@ -179,8 +179,8 @@ def load_demo_trades(inst: str) -> list[dict]:
     return _read_csv(os.path.join(data_dir(inst), "demo_trades.csv"), DEMO_TEXT)
 
 
-def load_state(inst: str, bars: list[core.Bar]) -> core.State:
-    sp = os.path.join(data_dir(inst), "state.json")
+def load_state(inst: str, bars: list[core.Bar], folder: str | None = None) -> core.State:
+    sp = os.path.join(folder or data_dir(inst), "state.json")
     if os.path.exists(sp):
         with open(sp, encoding="utf-8") as f:
             return core.State.from_json(json.load(f))
@@ -507,13 +507,16 @@ def settle(d: DemoBook, o: dict | None, reason: str, rates: list[tuple[int, floa
 
 
 def reconcile(cli, demo: DemoState) -> list[str]:
-    """거래소 포지션(롱·숏 계약 수)과 모의 장부의 남은 수량 합을 대조 → 어긋나면 경고 문장."""
+    """거래소 포지션(롱·숏 계약 수)과 모의 장부의 남은 수량 합을 대조 → 어긋나면 경고 문장.
+    교차(cross) 포지션만 셈 — 같은 종목의 격리(isolated) 포지션은 Freqtrade 모의 봇 몫이라 뺌 (2026-12-07~ MU)."""
     want = {1: 0.0, -1: 0.0}
     for b in demo.books.values():
         if b.pos:
             want[b.pos["side"]] += remaining(b.pos)
     have = {1: 0.0, -1: 0.0}
     for x in cli.positions(demo.inst):
+        if x.get("mgnMode") != TD_MODE:
+            continue
         try:
             n = float(x.get("pos") or 0)
         except ValueError:

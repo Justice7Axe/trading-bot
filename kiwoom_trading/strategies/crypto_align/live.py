@@ -201,6 +201,15 @@ def main() -> None:
             except Exception:
                 logging.exception("okx_bulljang 실행 실패")
                 failed.append("okx_demo")
+        # 🔥 M3 Freqtrade OKX 모의 봇 비교 (2026-12-07~) — FREQTRADE_OKX_ON=1 일 때만: ETH 신호 장부 갱신 + 하루 한 번 비교 리포트
+        # (봇 자체는 예약 작업 EllieTrading_FreqtradeOkx_* 가 따로 띄움)
+        if os.getenv("FREQTRADE_OKX_ON", "").strip() == "1":
+            try:
+                from kiwoom_trading.strategies.okx_bulljang import freqtrade_compare
+                freqtrade_compare.run(telegram=not a.no_telegram)
+            except Exception:
+                logging.exception("freqtrade_compare 실행 실패")
+                failed.append("freqtrade_compare")
     if failed:
         raise SystemExit(f"실패: {failed}")
 

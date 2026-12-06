@@ -12,3 +12,6 @@ data/
 .venv/
 __pycache__/
 *.pyc
+
+# Freqtrade 가상환경 (2026-12-07~)
+.ftvenv/
