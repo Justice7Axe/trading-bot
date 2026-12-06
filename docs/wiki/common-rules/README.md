@@ -1,6 +1,14 @@
 # 📐 공통 원칙 (매매법이 아닌 규칙)
 - 지금 상태: 모든 매매법에 적용. 매매법 페이지는 이 원칙을 따름
-- 원본: 스킬 `.claude/skills/backtest-rules/SKILL.md`·`.claude/skills/trade-journal/SKILL.md`, 메모리 `backtest-exit-rules.md`·`eval-total-profit.md`·`backtest-rigor.md`·`journal-review-loop.md`·`account-sim-before-drop.md`·`executor-role.md`·`backtest-trust-1110.md`·`no-virtual-for-failed.md`
+- 원본: 스킬 `.claude/skills/backtest-rules/SKILL.md`·`.claude/skills/trade-journal/SKILL.md`, 메모리 `backtest-exit-rules.md`·`eval-total-profit.md`·`backtest-rigor.md`·`journal-review-loop.md`·`account-sim-before-drop.md`·`executor-role.md`·`backtest-trust-1110.md`·`no-virtual-for-failed.md`·`regime-weapon-switch.md`
+
+## 0. 큰 틀 시장 상황 → 무기 교체 (기본, 2026-12-06 사용자)
+| 원칙 | 이유 | 원본 |
+|---|---|---|
+| 매매 판단·분석·백테스트는 먼저 큰 틀 시장 상황(전날 코스피 일봉)을 정하고, 그 상황에 맞는 매매만 켬 | 같은 매매도 장에 따라 손익이 뒤집힘. KODEX 인버스 그냥 들고 있기 1년 −51% → 코스피 60일선 아래 날만 +4.5% | 메모리 `regime-weapon-switch.md` |
+| 큰 틀 기준: 코스피 60일선 위·아래, 52주 고점 대비 −10% 안·밖 (전날 종가로만, 미래 정보 없음) | 60일선은 영상(마틴 룩 국장판)과 인버스 역복기 둘 다에서 가장 단순하고 잘 갈랐음. 52주 −10% 는 10-25 부터 쓰던 큰 흐름 기준 | [playbook](../playbook.md) 맨 위 표 |
+| 백테스트 결과는 시장 상황별로 나눠 보여 줌 (상황마다 건수·합계·낙폭) | 불장 1년 결과로 하락장 매매를 버리지 않으려고 | 12-06 '당연히 지난 1년은 불장이었으니까' |
+| 매매마다 맞는 관문이 다를 수 있음 → 관문도 매매마다 따로 비교 | 5️⃣ 약세장 인버스는 52주 −10% 관문, ✂️ 5·10선 교차는 60일선 관문이 더 나았음 | [inverse-split](../inverse-split/README.md) |
 
 ## 1. 내 역할과 말하는 방식
 | 원칙 | 이유 | 원본 |
