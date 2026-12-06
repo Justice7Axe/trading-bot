@@ -599,6 +599,18 @@ def test_public_get_retries_on_rate_limit():
         assert okx_demo.public_get("/api/v5/market/ticker", {"instId": "MU-USDT-SWAP"}) == [1] and not replies
         okx_demo._http = lambda *a, **k: {"code": "50011", "msg": "Too Many Requests"}
         assert _raises(okx_demo.OkxError, okx_demo.public_get, "/api/v5/market/ticker").code == "50011"
+        import urllib.error
+        seq = [urllib.error.URLError("dns"), TimeoutError("read"), {"code": "0", "data": [2]}]
+
+        def flaky(*a, **k):
+            x = seq.pop(0)
+            if isinstance(x, Exception):
+                raise x
+            return x
+        okx_demo._http = flaky
+        assert okx_demo.public_get("/api/v5/market/ticker") == [2] and not seq          # 네트워크 끊김도 다시 시도
+        okx_demo._http = lambda *a, **k: (_ for _ in ()).throw(TimeoutError("read"))
+        _raises(TimeoutError, okx_demo.public_get, "/api/v5/market/ticker")
     finally:
         okx_demo._http, okx_demo.time.sleep = old_http, old_sleep
 

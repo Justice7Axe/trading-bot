@@ -103,8 +103,14 @@ def public_get(path: str, params: dict | None = None):
     if not path.startswith("/api/v5/market/") and not path.startswith("/api/v5/public/"):
         raise DemoOnly(f"공개 시세 경로만 허용: {path}")
     q = ("?" + urllib.parse.urlencode(params)) if params else ""
-    for i in range(4):                     # 50011(요청 너무 많음)이면 잠깐 쉬고 다시 (종목 여러 개를 이어 받을 때)
-        d = _http("GET", BASE_URL + path + q, {"User-Agent": USER_AGENT}, None)
+    for i in range(4):                     # 50011(요청 너무 많음)·네트워크 끊김이면 잠깐 쉬고 다시 (긴 1분봉 이력을 받을 때)
+        try:
+            d = _http("GET", BASE_URL + path + q, {"User-Agent": USER_AGENT}, None)
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if i == 3:
+                raise
+            time.sleep(2.0 * (i + 1))
+            continue
         if str(d.get("code")) != "50011" or i == 3:
             break
         time.sleep(1.0 + i)
