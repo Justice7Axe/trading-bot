@@ -397,7 +397,7 @@ def test_paused_rule_no_new_entries_but_closes_position():
     tr = core.replay(ctx, st, rules=[r2])
     assert len(tr) == 1 and tr[0]["reason"] == "익절 목표"
     from kiwoom_trading.strategies.crypto_bulljang.rules import RULES
-    assert [x.code for x in RULES if not x.paused] == ["M3"]
+    assert [x.code for x in RULES if not x.paused] == ["M3", "V1", "V2"]   # 12-05 V1·V2 추가
 
 
 if __name__ == "__main__":
