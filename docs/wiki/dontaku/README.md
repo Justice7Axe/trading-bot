@@ -2,7 +2,7 @@
 - 출처: 텔레그램 돈타쿠(t.me/dontak00) 글 #7184(2026-08-24), #7173(2026-08-20), 차트 화면 #7230(2026-09-25). 원본 글 모음 `C:\Users\JusticeAxe\.orca\bots\bot\data\dontaku\posts_1y.json`(로컬)
 - 지금 상태: **📖 연구 기록만 (2026-12-06)**. 장부·스킬·가상 매매 없음
 - ⚠️ 이 페이지는 연구 기록이며 규칙 변경 제안이 아님. 오너 원칙대로 백테스트 숫자를 근거로 매매 규칙을 바꾸자고 하지 않음 ([공통 원칙](../common-rules/README.md)). 쓸지 말지는 사용자가 정함
-- 코드: `research/dontaku_squeeze/` (`fetch.py` 자료 받기, `bt.py` 시험 전체, `years.py` 연도별·표준오차). `bt.py`를 돌리면 같은 폴더에 `result.json`이 생김 (커서 커밋 안 함). 15분봉 자료는 `D:\Ellie	rading\dataesearch\dontaku_squeeze\`(로컬)
+- 코드: `research/dontaku_squeeze/` (`fetch.py` 자료 받기, `bt.py` 시험 전체, `years.py` 연도별·표준오차). `bt.py`를 돌리면 같은 폴더에 `result.json`이 생김 (커서 커밋 안 함). 15분봉 자료는 `D:\Ellie\trading\data\research\dontaku_squeeze\`(로컬)
 
 ## 1. 원문 요지
 | 글 | 내용 |
