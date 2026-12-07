@@ -174,7 +174,7 @@ def test_regime_and_prev_high():
     assert round(lv) == 10_395 and trail
 
 
-def test_up_regime_buys_kodex200_once_sized_30pct():
+def test_up_regime_buys_kodex200_once_sized_100pct():
     e = Env(up=True)
     r = e.runner(D1, at(D1, "07:50"))
     assert r.code == UP and r.high == 40_100
@@ -189,7 +189,7 @@ def test_up_regime_buys_kodex200_once_sized_30pct():
     b = e.client.buys()
     assert len(b) == 1 and b[0][1] == UP
     limit = R.tick_up(40_150 * 1.01)
-    assert b[0][3] == limit and b[0][2] == 3_000_000 // limit, b
+    assert b[0][3] == limit and b[0][2] == 10_000_000 // limit, b
     tick(r, at(D1, "09:01", 10))
     assert r.positions[UP]["status"] == "open" and r.positions[UP]["fill_price"] == 40_150
     rows = e.rows()
@@ -207,7 +207,7 @@ def test_size_capped_by_cash_and_skip_under_one_share():
     tick(r, at(D1, "09:01"))
     limit = R.tick_up(40_150 * 1.01)
     assert e.client.buys()[0][2] == 1_000_000 // limit
-    e2 = Env(up=True, total=100_000, cash=100_000)     # 30% = 3만 원 < 1주
+    e2 = Env(up=True, total=30_000, cash=30_000)       # 100% = 3만 원 < 1주
     r2 = e2.runner(D1, at(D1, "07:50"))
     e2.market.px[UP] = 40_150
     tick(r2, at(D1, "09:01"))
