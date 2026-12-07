@@ -1,7 +1,7 @@
 """🚪 지수 전일 고가 돌파 — 키움 실계좌 실전 주문 (2026-12-07 사용자 직접 지시, 12-08 부터).
 
 사용자 원문: "KODEX 200와 KODEX 인버스 각각 전일 고가를 뚫으면 30% 실전 매수", "하락장에서는 KODEX 인버스만, 상승장에서는 KODEX 200만",
-30% = "계좌 총평가의 30%", "이 매매만 실전 주문". 매도는 같은 날 최종 결정으로 바뀜: 익절 없음 · 손절 −2% · +3% 넘게 오른 뒤 고점 −1% · 날 넘겨 보유.
+30% = "계좌 총평가의 30%"(12-08 사용자가 100% 로 바꿈), "이 매매만 실전 주문". 매도는 같은 날 최종 결정으로 바뀜: 익절 없음 · 손절 −2% · +3% 넘게 오른 뒤 고점 −1% · 날 넘겨 보유.
 
 - 전역 실전 중지(.env.local KIWOOM_REAL_TRADING=off)·⏸ 국장 매매 멈춤(TRADING_HALT=1)과 상관없이 이 매매만 실전 주문을 냄 (사용자 직접 지시).
   real_auto_stop(자동 멈춤)·REAL_ON 목록·엄격 선정·🌀 무너지는 국면·☕ 카페 종목 제한 같은 기존 실전 관문은 적용하지 않음.
@@ -12,7 +12,7 @@
 - 전일 고가 = 전 거래일 KRX 정규장 1분봉(09:00~15:30, 15:30 종가 단일가 봉 포함) 고가 중 최고 (fetch_minute_bars(client, 코드, 날짜, "KRX")).
 - 매수: 09:00~15:20 사이 그 종목 KRX 현재가가 전일 고가보다 높으면 삼 (장 시작부터 위에 있어도 첫 확인 때 삼). 종목마다 하루 한 번만,
   그 종목을 들고 있는 동안은 같은 종목을 또 사지 않음. 다른 종목(예: KODEX 200 보유 중 하락장이 된 날의 KODEX 인버스)은 그날 판정이 허락하면 삼.
-  금액 = 계좌 총평가(추정예탁자산, RealClient.total_eval = kt00004 prsm_dpst_aset_amt) × 30%, 주문 가능 금액(RealClient.cash) 안에서.
+  금액 = 계좌 총평가(추정예탁자산, RealClient.total_eval = kt00004 prsm_dpst_aset_amt) × SIZE(100%), 주문 가능 금액(RealClient.cash) 안에서.
   1주도 못 사면 건너뛰고 알림. 주문 = 현재가 +1% 지정가(호가 올림, 상한가로 자름), 2분 안에 다 안 채워지면 남은 수량 취소.
 - 매도 (09:00~15:20 매 확인, 시장 판정이 바뀌어도 그대로):
   손절 = 평균 체결가 −2% 에 닿으면 바로 전량 시장가.
@@ -46,7 +46,7 @@ NAMES = {UP_CODE: "KODEX 200", DOWN_CODE: "KODEX 인버스"}
 ALLOWED_CODES = set(NAMES)                 # 이 두 종목만 주문
 ENV_FLAG = "INDEX_PREVHIGH_REAL"
 STATE_PATH = os.path.join(PROJECT_ROOT, "data", "index_prevhigh", "state.json")
-SIZE = 0.30                                # 계좌 총평가의 30%
+SIZE = 1.00                                # 계좌 총평가의 100% (12-08 사용자 "비중을 100%로 바꿔줘", 처음 12-07 은 30%)
 STOP = 0.02                                # 손절 −2%
 TRAIL_ON = 0.03                            # 최고가가 +3% 이상 된 뒤부터
 TRAIL = 0.01                               # 최고가 −1%
@@ -225,7 +225,7 @@ class IndexPrevHighRunner:
         up, pday, last, ma = self.regime
         return (f"🚪 오늘 실전: 지수 전일 고가 돌파 (스위치 {sw}) — {'상승장' if up else '하락장'}"
                 f"(전날 코스피 {last:,.2f} {'>' if up else '≤'} 60일선 {ma:,.2f}) → {NAMES[self.code]}({self.code})만 새로 삼, "
-                f"전일({pday:%m-%d}) 고가 {self.high:,}원 위로 가면 계좌 총평가 30% 매수 · {rule}. 전역 실전은 계속 중지{hold}")
+                f"전일({pday:%m-%d}) 고가 {self.high:,}원 위로 가면 계좌 총평가 {SIZE:.0%} 매수 · {rule}. 전역 실전은 계속 중지{hold}")
 
     # ------------------------------------------------------------ 시장 판정·전일 고가
     def _setup(self, now: datetime) -> bool:
@@ -369,7 +369,7 @@ class IndexPrevHighRunner:
             done[code] = "skipped"
             self.positions.pop(code, None)
             self._save()
-            note = f"총평가 {total:,}원 × 30% = {budget:,}원 · 주문 가능 {cash:,}원 < 1주 지정가 {limit:,}원"
+            note = f"총평가 {total:,}원 × {SIZE:.0%} = {budget:,}원 · 주문 가능 {cash:,}원 < 1주 지정가 {limit:,}원"
             self.notify(f"⏭ {LABEL} {name}({code}) 매수 건너뜀 — 1주도 못 삼 ({note})\n  {why}")
             logging.info("%s 건너뜀: %s", LABEL, note)
             return
@@ -402,10 +402,10 @@ class IndexPrevHighRunner:
                                                                  signal_price, order_price, ask1, bid1)
                              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ordered', ?, ?, ?, ?, ?)""",
                           [tid, self.today, code, name, KIND, qty, no, now, price,
-                           f"{why} · 총평가 {total:,}원의 30% · 익절 없음 · 손절 −{STOP:.0%} · +{TRAIL_ON:.0%} 뒤 고점 −{TRAIL:.0%} · 날 넘겨 보유 (사용자 직접 지시 12-07)",
+                           f"{why} · 총평가 {total:,}원의 {SIZE:.0%} · 익절 없음 · 손절 −{STOP:.0%} · +{TRAIL_ON:.0%} 뒤 고점 −{TRAIL:.0%} · 날 넘겨 보유 (사용자 직접 지시 12-07)",
                            signal_price, float(limit), ask1, bid1])
         self.notify(f"🔴 실전 매수 주문 [{LABEL}] {name}({code}) {qty}주 × 약 {price:,.0f}원 = {qty * price:,.0f}원 "
-                    f"(지정가 {limit:,}원, 주문 {no}) · 총평가 {total:,}원의 30%\n  {why}")
+                    f"(지정가 {limit:,}원, 주문 {no}) · 총평가 {total:,}원의 {SIZE:.0%}\n  {why}")
         logging.info("%s 매수 주문 %s %s주 지정가 %s (주문 %s)", LABEL, code, qty, limit, no)
 
     def _fail(self, now: datetime, p: dict, msg: str) -> None:
