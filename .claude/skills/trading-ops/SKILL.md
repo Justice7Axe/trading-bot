@@ -5,6 +5,9 @@ description: Ellie trading 운영 — 일일 일봉 업데이트/리포트 스�
 
 # 운영 (D:\Ellie\trading)
 
+## 🚪 예외: 🚪 지수 전일 고가 돌파만 실전 주문 (2026-12-07 사용자, 12-08~)
+- 아래 ⏸ 멈춤·`KIWOOM_REAL_TRADING=off` 와 상관없이 KODEX 200·KODEX 인버스 실전 주문을 냄. 자체 스위치 `.env.local` `INDEX_PREVHIGH_REAL=on` (off 면 새 매수만 멈춤, 매도는 계속). 규칙·안전장치·상태 파일은 스킬 `index-prevhigh`.
+
 ## ⏸ 지금 상태: 국장 매매 전부 멈춤 (2026-11-29 사용자)
 - 사용자: "모든 매매를 멈추고 오로지 SOXL 선물 가상 매매만 불장단타왕 매매 전략으로 진행" — 범위 = **매매만 전부 멈추고 자료 수집은 유지**. 코인(`strategies/crypto_align`, 작업 `EllieTrading_CryptoAlign`)은 이 스위치와 무관하게 따로 돎.
 - 스위치: `.env.local` 의 `TRADING_HALT=1` (코드 `kiwoom_trading/common/halt.py` `halted()`, 1·true·on·yes). 다음 스캐너 시작(07:50) 때 적용. 다시 켤 땐 그 줄을 지우거나 `TRADING_HALT=0` — **사용자 말이 있을 때만**.

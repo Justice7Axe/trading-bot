@@ -424,7 +424,7 @@ def run_once(screener: Screener, market: KiwoomMarket, store: ScreenerStore, tel
              reclaim=None, center=None, fractal=None, align=None, kell_d=None, kell_m=None, ha_d=None, ha_m=None, crash=None, vb=None, turtle=None, elog=None, dwatch: Optional[DanswerWatch] = None, strong: Optional[StrongListWatcher] = None,
              books: tuple = (), leader_fn=None, hold_check=None, manual: tuple = ()) -> int:
     now = datetime.now(KST)
-    for mp in manual:                  # 🧪 사용자 직접 지시 일회성 실전 계획 (manual_plan.py, 자체 예외 처리) — 5초마다 on_tick 에서도 봄
+    for mp in manual:                  # 🧪 사용자 직접 지시 일회성 실전 계획 (manual_plan.py) · 🚪 지수 전일 고가 돌파 (자체 예외 처리) — 5초마다 on_tick 에서도 봄
         mp.tick(now)
     try:
         cafe_universe.maybe_refresh(now)   # ☕ 08:40 에 카페 종목 한 번 더
@@ -961,6 +961,16 @@ def main() -> int:
             logging.exception("수동 실전 계획 준비 실패")
             if not args.no_telegram:
                 send_telegram_message("⚠️ 🧪 수동 실전 계획 준비 실패 — 로그 확인 필요 (계획 매수·매도가 안 돎)")
+        try:   # 🚪 지수 전일 고가 돌파 (2026-12-07 사용자 직접 지시 실전) — KIWOOM_REAL_TRADING=off·⏸ TRADING_HALT 와 따로 돎, 자체 스위치 INDEX_PREVHIGH_REAL
+            from kiwoom_trading.strategies.index_prevhigh import live as index_prevhigh
+            iph = index_prevhigh.load_runner(now.date(), market, store.conn,
+                                             notify=None if args.no_telegram else send_telegram_message)
+            if iph is not None:
+                manual = manual + (iph,)     # 🧪 수동 계획과 같은 자리에서 돎 (1분 run_once + 5초 on_tick, 아침 카드 한 줄)
+        except Exception:
+            logging.exception("🚪 지수 전일 고가 돌파 준비 실패")
+            if not args.no_telegram:
+                send_telegram_message("⚠️ 🚪 지수 전일 고가 돌파 준비 실패 — 로그 확인 필요 (실전 매수·매도가 안 돎)")
     hold_check = None
     if not args.once and (trader is not None or real is not None):
         try:   # R2 다시 고르기 — 09:10 시장 판정 뒤 첫 확인 때 전날 이전 매수 보유 종목을 오늘 기준(대금 100위·전날 수급·프로그램·테마)으로 다시 봄
@@ -1234,7 +1244,7 @@ def main() -> int:
             "(다음 평일 07:50에는 자동으로 다시 시작됩니다)"
             + (f"\n⚠️ 모의투자 보유 종목이 남아 있습니다: {', '.join(held)} — 손절·정리 감시도 멈춥니다 "
                "(다시 켜면 이어서 감시, 그대로 두면 다음 날 09:00 정리)" if held else "")
-            + "".join(f"\n⚠️ 🧪 수동 인버스 3분할 실전 보유가 남아 있음 — 스캐너가 꺼져 손절 감시도 멈춤 (다시 켜면 이어서 감시·매도)"
+            + "".join(f"\n⚠️ {getattr(mp, 'label', '🧪 수동 인버스 3분할')} 실전 보유가 남아 있음 — 스캐너가 꺼져 손절 감시도 멈춤 (다시 켜면 이어서 감시·매도)"
                       for mp in manual if mp.has_position())
         )
     return 0
