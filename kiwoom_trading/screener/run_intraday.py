@@ -79,6 +79,7 @@ from kiwoom_trading.strategies.after_grind.live import AfterGrindBook
 from kiwoom_trading.strategies.us_couple.live import UsCoupleBook
 from kiwoom_trading.strategies.flow_after_dip.live import FlowAfterDipBook
 from kiwoom_trading.strategies.inverse_split.live import InverseCrossBook, WeakInverseBook
+from kiwoom_trading.strategies.open_fade.live import OpenFadeBook
 from kiwoom_trading.strategies.qullamaggie.live import QullaBook, QullaContext, rank_universe as qulla_rank
 from kiwoom_trading.screener.market_regime import MarketRegime
 from kiwoom_trading.screener.surge_groups import SurgeGroups
@@ -1161,6 +1162,13 @@ def main() -> int:
             logging.info("5·10선 교차 인버스 장부: 보유 %s건, 잔고 %s원", len(icross.open_trades()), f"{icross.cash():,.0f}")
         except Exception:
             logging.exception("5·10선 교차 인버스 장부 준비 실패")
+        try:   # ↩️ 10분 반대 걸기 가상 장부 (2026-12-08 사용자 '10분 반대 걸기 가상 장부로 돌려줘', 주문 없음) — 09:10 KODEX 200 시가 대비 ±0.5% 넘으면
+               # 반대쪽(오르면 KODEX 인버스·내리면 KODEX 200) 09:10 봉 시가 가상 매수, 그날 15:30 종가 매도. 1천만, 모든 날, ⏸ 멈춤 중에도 돎 (스킬 open-fade)
+            ofade = OpenFadeBook(store, market, now.date(), notify=None if args.no_telegram else send_telegram_message)
+            books = books + (("↩️ 10분 반대 걸기", ofade),)
+            logging.info("10분 반대 걸기 장부: 보유 %s건, 잔고 %s원", len(ofade.open_trades()), f"{ofade.cash():,.0f}")
+        except Exception:
+            logging.exception("10분 반대 걸기 장부 준비 실패")
         try:   # 🇺🇸 저녁 미국 카드 (2026-12-03 사용자 '저녁 프리장 때 참고할 미국 시장·뉴스 루틴 디테일하게') — 알림·기록만, 매매 없음.
                # 미국 프리마켓 시작+5분(겨울 18:05·서머타임 17:05)·19:40 두 번 (12-03 사용자 '겹치는 시간 최대한 집중' → 시차 순위·대형주 따로 놀기·장 마감 뒤 일정). 받기는 뒤쪽 스레드 → 스캔을 안 막음. ⏸ 멈춤 중에도 돎
             from kiwoom_trading.common.us_evening import UsEveningCard
