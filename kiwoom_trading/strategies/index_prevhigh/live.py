@@ -190,6 +190,15 @@ class IndexPrevHighRunner:
         from kiwoom_trading.ingestion.collectors.minute_collector import fetch_minute_bars
         return fetch_minute_bars(self.market.client, code, day, "KRX")
 
+    def _later_trading_day(self, pday: date) -> Optional[date]:
+        """pday 와 오늘 사이 평일 중 KODEX 인버스 KRX 1분봉이 있는 날(= 코스피 자료가 빠진 거래일). 없으면 None."""
+        d = pday + timedelta(days=1)
+        while d < self.today:
+            if d.weekday() < 5 and self.bars_fn(DOWN_CODE, d):
+                return d
+            d += timedelta(days=1)
+        return None
+
     def _done_today(self) -> dict:
         return self.st["done"].setdefault(self.today_s, {})
 
@@ -244,8 +253,12 @@ class IndexPrevHighRunner:
             if self.regime is not None:
                 up, pday, last, ma = self.regime
                 self.code = UP_CODE if up else DOWN_CODE
-                h = prev_high(self.bars_fn(self.code, pday) or [])
-                if h is None:
+                gap = self._later_trading_day(pday)
+                h = None if gap is not None else prev_high(self.bars_fn(self.code, pday) or [])
+                if gap is not None:   # 12-08 오류: 키움 일봉 실패 → index.duckdb 에 12-07 이 없어 12-04 를 전 거래일로 씀 — 코스피 자료가 빠지면 새로 안 삼
+                    self.regime = None
+                    why = f"코스피 일봉이 {pday} 까지만 있음 ({gap} 거래 자료 빠짐)"
+                elif h is None:
                     why = f"{NAMES[self.code]} 전 거래일({pday}) KRX 1분봉 없음"
                 else:
                     self.high = h

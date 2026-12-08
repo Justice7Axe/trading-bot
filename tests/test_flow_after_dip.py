@@ -1,4 +1,6 @@
 """🫳 수급 애프터 눌림 종배 시험 (오프라인, 키움·텔레그램 안 부름) — python -m tests.test_flow_after_dip"""
+import os as _os
+_os.environ.setdefault("VIRTUAL_HALT", "0")   # .env.local 의 ⏹ VIRTUAL_HALT=1(12-08) 이 시험 장부 매수를 막지 않게
 import os
 import tempfile
 from datetime import date, datetime

@@ -475,6 +475,31 @@ def test_setup_failure_retries_and_notifies_once():
     assert e.client.buys() == []
 
 
+def test_missing_kospi_day_blocks_until_fixed():
+    """12-08 오류 재현: 코스피 자료가 12-04 까지만(12-07 빠짐)인데 12-07 KODEX 1분봉은 있음 → 판정 안 하고 안 삼, 자료가 채워지면 12-07 고가로 삼."""
+    e = Env(up=False)
+    fri = date(2026, 12, 4)
+    kospi = {"c": closes(False, fri)}
+    dn07 = [dict(b, ts=b["ts"].replace(day=7)) for b in BARS[DN]]
+    dn04 = [bar(fri, "10:00", 4_700)]
+    bars = {(DN, D0): dn07, (DN, fri): dn04}
+    r = L.load_runner(D1, e.market, e.conn, notify=e.msgs.append, client_factory=lambda: e.client, now=at(D1, "07:50"),
+                      state_path=e.state, switch_fn=lambda: True, kospi_fn=lambda: kospi["c"],
+                      bars_fn=lambda c, d: bars.get((c, d), []), pause_fn=lambda: False)
+    assert r.high is None                          # 12-04 고가(4,700)로 잡지 않음
+    e.market.px[DN] = 4_800
+    tick(r, at(D1, "09:01"))
+    assert e.client.buys() == []
+    assert any("빠짐" in m for m in e.msgs)
+    kospi["c"] = closes(False, D0)                 # 자료가 채워짐
+    r._setup_try = None
+    tick(r, at(D1, "09:02"))
+    assert r.high == 5_000 and e.client.buys() == []   # 12-07 고가 5,000 — 4,800 이라 안 삼
+    e.market.px[DN] = 5_010
+    tick(r, at(D1, "09:03"))
+    assert len(e.client.buys()) == 1
+
+
 if __name__ == "__main__":
     fails = 0
     for k, f in list(globals().items()):
