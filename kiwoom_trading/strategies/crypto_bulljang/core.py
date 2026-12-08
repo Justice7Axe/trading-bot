@@ -366,8 +366,10 @@ def liq_price(entry: float, side: int, lev: int) -> float | None:
 
 # ── 재생 엔진 ──────────────────────────────────────────────────────
 def replay(ctx: Context, st: State, rates: list[tuple[int, float]] | None = None,
-           rules: list | None = None, end_k: int | None = None) -> list[dict]:
-    """st.last_t 다음 1분봉부터 end_k(없으면 끝)까지 봉 순서대로 재생. 끝난 매매 목록을 돌려주고 st 를 고친다."""
+           rules: list | None = None, end_k: int | None = None, allow: set | None = None) -> list[dict]:
+    """st.last_t 다음 1분봉부터 end_k(없으면 끝)까지 봉 순서대로 재생. 끝난 매매 목록을 돌려주고 st 를 고친다.
+
+    allow: 새 진입을 여는 기법 코드 (None 이면 rule.paused 만 봄). SOXL 가상 장부는 rules.SOXL_ACTIVE 를 넘김 (OKX 모의는 안 넘김)."""
     from kiwoom_trading.strategies.crypto_bulljang.rules import RULES
     rules = rules if rules is not None else RULES
     fmap = funding_map(rates or [])
@@ -454,14 +456,18 @@ def replay(ctx: Context, st: State, rates: list[tuple[int, float]] | None = None
                     if not (i == 1 and p.liq2):
                         p.pnl[i] -= p.side * r * p.notional[i] * p.rem
                 p.fund += p.side * r * p.rem
-            # 3) 진입 대기 → 이 봉 시가
+            # 3) 진입 대기 → 이 봉 시가 (새 진입이 멈춘 기법의 대기 신호는 버림)
+            if bk.pending is not None and allow is not None and rule.code not in allow:
+                bk.pending = None
+                ev("cancel", bk, b.t, why="새 진입 멈춤 (진입 취소)")
             if p is None and bk.pending is not None and not exited:
                 sig = bk.pending
                 bk.pending = None
                 o = b.o
                 stop = sig["stop"]
                 dist = (o - stop) / o * sig["side"]
-                if dist <= MIN_STOP or dist > MAX_STOP:
+                size = sig.get("size")           # 잔고 대비 명목 비율을 기법이 정함 (📰 N1: 손절 없는 연구 규칙 → 1배)
+                if dist <= MIN_STOP or (dist > MAX_STOP and size is None):
                     ev("cancel", bk, b.t, why=f"시가 {o:,.3f} 가 손절선 {stop:,.3f} 와 {dist * 100:.2f}% (진입 취소)")
                 else:
                     R = abs(o - stop)
@@ -470,7 +476,7 @@ def replay(ctx: Context, st: State, rates: list[tuple[int, float]] | None = None
                         px = o + sig["side"] * val * R if kind == "R" else val
                         tg.append([px, frac, name])
                     tg.sort(key=lambda x: x[0] * sig["side"])
-                    notional = [bk.cash[i] * min(lev, RISK / dist) for i, lev in enumerate(LEVERAGES)]
+                    notional = [bk.cash[i] * min(lev, RISK / dist if size is None else size) for i, lev in enumerate(LEVERAGES)]
                     p = Position(code=rule.code, side=sig["side"], signal_t=sig["signal_t"], entry_t=b.t, entry=o,
                                  stop=stop, targets=tg, max_hold_min=sig["max_hold_min"], notional=notional,
                                  eq0=list(bk.cash), level=sig.get("level", 0.0), note=sig.get("note", ""),
@@ -534,7 +540,7 @@ def replay(ctx: Context, st: State, rates: list[tuple[int, float]] | None = None
                     bk.pending_exit = why
             # 6) 봉 마감: 새 신호 (들고 있지 않고, 이 봉에서 청산하지 않았고, 중단 아님)
             if p is None and bk.pending is None and not exited and not bk.halted and bk.halt_until_month != bk.month \
-                    and bk.cash[0] > 1 and bk.cash[1] > 1 and not getattr(rule, "paused", False):
+                    and bk.cash[0] > 1 and bk.cash[1] > 1 and not getattr(rule, "paused", False)                     and (allow is None or rule.code in allow):
                 sig = rule.signal(ctx, k)
                 if sig:
                     why = _filter(ctx, k, rule, sig, bk)
@@ -554,6 +560,8 @@ def _hold_txt(minutes: int) -> str:
 
 def _filter(ctx: Context, k: int, rule, sig: dict, bk: Book) -> str:
     """공통 원칙으로 신호 거르기. 걸리면 이유, 통과면 ''."""
+    if sig.get("size") is not None:      # 잔고 비율로 크기를 정한 신호(📰 N1)는 연구 규칙 그대로 — 손절폭·같은 자리 거르기 안 씀
+        return ""
     c = ctx.bars[k].c
     s = sig["side"]
     dist = (c - sig["stop"]) / c * s

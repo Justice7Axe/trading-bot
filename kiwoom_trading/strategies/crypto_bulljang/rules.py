@@ -651,14 +651,94 @@ class B12S(Rule):
                 "note": f"박스 {bot:,.3f}~{top:,.3f} 상단 뒤 15분봉 구조 깨짐"}
 
 
+# ── N1 📰 뉴스 급등 숏 — 2026-12-08 오너 '이 숏만 켬 (나머지 코인 기법은 멈춘 채)' ──
+# 근거: 돈타쿠 영상 '뉴스 급등은 15분봉 3개(약 45분)는 오름 → 숏은 그 뒤' 를 바이낸스 15분봉 1년(2025-12~2026-12)으로 시험한
+#      12-07 연구 (scratchpad dontaku_bt/ext.py v4, 결과 out_ext/v4_news_short.csv '진입=급등봉+3,보유=4봉,손절=없음').
+#      6종목 89건 +0.50%/건(앞 반 +0.51%·뒤 반 +0.50%), SOXLUSDT 47건 +0.68%/건 (수수료 왕복 0.1% 뺌).
+N_SPIKE_RET = 0.03     # 급등봉: 15분봉 종가가 직전 15분봉 종가보다 +3% 이상 (연구)
+N_SPIKE_QV = 5.0       # 그리고 거래대금이 직전 15분봉 96개(24시간, 본인 제외) 평균의 5배 이상 (연구)
+N_QV_WIN = 96
+N_GAP = 4              # 직전 15분봉 4개 안에 급등봉이 또 있으면 이어진 급등 → 처음 것만 (연구)
+N_WAIT = 2             # 급등봉 뒤 15분봉 2개가 끝나면(그 마감에 판정) 다음 1분봉 시가 숏 = 급등봉 +3번째 봉 시가 (연구 '진입=급등봉+3')
+N_HOLD_MIN = 60        # 15분봉 4개(1시간) 들고 다음 1분봉 시가 청산 (연구 '보유=4봉')
+N_SAFETY = 0.30        # 연구엔 손절 없음. 엔진 계산용 재난 손절만 신호 종가 +30% (정의) — 2배 장부 강제청산(+49.5%) 전에 끊음
+N_SIZE = 1.0           # 손절이 없으니 2% 위험 계산 대신 잔고 1배 명목 (1배·2배 장부 모두, 🔥 V1·V2 와 같은 크기)
+
+
+def _qv15(ctx: Context) -> list[float]:
+    """15분봉 거래대금(USDT). 1분봉 거래량 × 대표가 (고가+저가+종가)/3 를 15분봉마다 더함 (바이낸스 거래대금 근사)."""
+    qv = getattr(ctx, "_n1_qv", None)
+    if qv is None or len(qv) != len(ctx.tf[15]):
+        qv, last, ms = [], None, 15 * 60_000
+        for b in ctx.bars:
+            k = b.t // ms
+            x = b.v * (b.h + b.l + b.c) / 3
+            if k == last:
+                qv[-1] += x
+            else:
+                qv.append(x)
+                last = k
+        ctx._n1_qv = qv
+    return qv
+
+
+def _spike_raw(ctx: Context, i: int) -> bool:
+    """15분봉 i 가 급등 조건(+3% & 거래대금 5배)을 채우는가 (이어진 급등 거르기 전)."""
+    T = ctx.tf[15]
+    if i < N_QV_WIN or i >= len(T):
+        return False
+    qv = _qv15(ctx)
+    avg = sum(qv[i - N_QV_WIN:i]) / N_QV_WIN
+    return T.c[i] / T.c[i - 1] - 1 >= N_SPIKE_RET and avg > 0 and qv[i] >= N_SPIKE_QV * avg
+
+
+def news_spike(ctx: Context, i: int) -> bool:
+    """15분봉 i 가 새 급등봉인가 (직전 4봉 안에 급등 조건 봉이 없을 때만)."""
+    return _spike_raw(ctx, i) and not any(_spike_raw(ctx, x) for x in range(i - N_GAP, i))
+
+
+class N1(Rule):
+    code, name, side_txt = "N1", "뉴스 급등 숏", "숏"
+    no_stop = True
+    summary = ("돈타쿠 '뉴스 급등은 15분봉 3개는 오름 → 그 뒤 숏'을 바이낸스 15분봉 1년으로 시험한 규칙 (12-07 연구, SOXL 47건 +0.68%/건). "
+               "15분봉 종가가 직전 종가보다 +3% 이상 & 거래대금(1분봉 거래량×대표가 합)이 직전 15분봉 96개 평균의 5배 이상 = 급등봉 "
+               "(직전 4봉 안에 또 있으면 처음 것만). 급등봉 뒤 15분봉 2개가 끝나면 다음 1분봉 시가 숏(급등봉 +3번째 봉 시가), "
+               "1시간(15분봉 4개) 뒤 다음 1분봉 시가 청산. 손절 없음(연구) — 재난 손절 +30%만(정의), 잔고 1배 명목")
+
+    @property
+    def label(self) -> str:
+        return f"📰 {self.code} {self.name}"
+
+    def signal(self, ctx, k):
+        if not ctx.closes(15, k):
+            return None
+        T = ctx.tf[15]
+        j = ctx.at(15, k)
+        i = j - N_WAIT
+        if not news_spike(ctx, i):
+            return None
+        # 연구: 앞 급등 매매가 아직 안 끝났으면 건너뜀 — 급등봉 −5 의 매매는 이 판정 봉(급등봉+2)에 끝남(청산 = 급등봉+7) → 건너뜀
+        if news_spike(ctx, i - 1 - N_HOLD_MIN // 15):
+            return None
+        c = T.c[j]
+        return {"side": -1, "stop": c * (1 + N_SAFETY), "size": N_SIZE, "targets": [], "rr_target": None,
+                "level": T.c[i], "max_hold_min": N_HOLD_MIN,
+                "note": f"15분봉 급등 {T.c[i] / T.c[i - 1] - 1:+.1%} (거래대금 평균의 {_qv15(ctx)[i] / (sum(_qv15(ctx)[i - N_QV_WIN:i]) / N_QV_WIN):.1f}배) 뒤 2봉"}
+
+
 RULES: list[Rule] = [B1(), B3(), B4(), B5(), B6(), B10(), B11(), B12(), S1(), X1(), M3(), V1(), V2(),
-                     B16(), M3H(), V1H(), B12S()]
+                     B16(), M3H(), V1H(), B12S(), N1()]
 # 2026-11-30 사용자 '이제 부터는 M3 15분 골든크로스 으로만 해줘' → M3 만 새 진입. 나머지는 새 진입 멈춤, 들고 있던 포지션은 규칙대로 청산
 # 2026-12-05 사용자 "15분봉 VWMA100 돌파 가상 매매 붙여줘" → V1·V2 추가
 # 2026-12-06 오너 'PR #265 규칙 후보 3개 붙여줘' → B16·M3H·V1H·B12S 추가 (SOXL 가상 장부만)
-ACTIVE = {"M3", "V1", "V2", "B16", "M3H", "V1H", "B12S"}
+# 2026-12-08 오너 '뉴스 급등 숏 가상 매매' → N1 추가 (SOXL 가상 장부만, OKX_ACTIVE 에 없으니 OKX 모의엔 안 붙음)
+ACTIVE = {"M3", "V1", "V2", "B16", "M3H", "V1H", "B12S", "N1"}
 # OKX 모의(okx_bulljang)는 그대로 3기법만 — 몫 합계가 모의 잔고 5,000 USDT 를 넘지 않게 (오너가 정하면 늘림)
 OKX_ACTIVE = {"M3", "V1", "V2"}
 for _r in RULES:
     _r.paused = _r.code not in ACTIVE
+# SOXLUSDT 가상 장부(crypto_bulljang.live)에서 새 진입을 여는 기법 — 2026-12-08 오너 '이 숏만 켬 (나머지 코인 기법은 멈춘 채)'
+#   → 📰 N1 뉴스 급등 숏만. M3·V1·V2·B16·M3H·V1H·B12S 는 SOXL 장부에서 새 진입 멈춤, 들고 있던 포지션은 각자 규칙대로 청산.
+#   paused(위)는 OKX 모의(okx_bulljang)도 같이 보므로 건드리지 않음 → 같은 날 오너 'okx 가상 매매는 다시 다 살려줘', OKX 는 OKX_ACTIVE 그대로.
+SOXL_ACTIVE = {"N1"}
 BY_CODE = {r.code: r for r in RULES}

@@ -5,6 +5,7 @@
     python -m kiwoom_trading.strategies.crypto_bulljang.live --no-telegram
     python -m kiwoom_trading.strategies.crypto_bulljang.live --check 2       # 확인용: 최근 2일 1분봉을 새 장부로 돌려 기법별 신호 수만 출력 (저장·알림 없음)
 
+2026-12-08 오너 '이 숏만 켬': 새 진입은 rules.SOXL_ACTIVE(📰 N1 뉴스 급등 숏)만. 다른 기법은 들고 있던 포지션만 규칙대로 청산.
 실제 주문은 내지 않는다 (가상 장부: data/crypto_paper/bulljang_SOXLUSDT/state.json·trades.csv·klines_1m.csv).
 첫 실행 때는 그 시각 이후 1분봉부터 시작한다.
 """
@@ -20,7 +21,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from kiwoom_trading.strategies.crypto_bulljang import core
-from kiwoom_trading.strategies.crypto_bulljang.rules import BY_CODE, RULES
+from kiwoom_trading.strategies.crypto_bulljang.rules import BY_CODE, RULES, SOXL_ACTIVE
 
 KST = timezone(timedelta(hours=9))
 TRADE_COLS = ["code", "side", "signal_t", "entry_t", "entry", "stop", "exit_t", "exit", "reason", "parts",
@@ -89,6 +90,10 @@ def event_line(e: dict) -> str:
     """텔레그램 한 줄 (진입·청산·중단만)."""
     name = label(e["code"])
     if e["type"] == "open":
+        r = BY_CODE.get(e["code"])
+        if getattr(r, "no_stop", False):
+            return (f"{name} {side_txt(e['side'])} 진입 {kst(e['t'], '%H:%M')} {e['price']:,.3f} "
+                    f"(손절 없음 · 1시간 뒤 청산 · 재난 손절 {e['stop']:,.3f})")
         return f"{name} {side_txt(e['side'])} 진입 {kst(e['t'], '%H:%M')} {e['price']:,.3f} (손절 {e['stop']:,.3f})"
     if e["type"] == "partial":
         return f"{name} {side_txt(e['side'])} 일부 청산 {e['name']} {e['frac'] * 100:.0f}% {kst(e['t'], '%H:%M')} {e['price']:,.3f}"
@@ -139,7 +144,7 @@ def run(telegram: bool = True, send_report: bool = False) -> core.State:
         st.journal_day = (datetime.fromtimestamp(st.started_t / 1000, timezone.utc).date() - timedelta(days=1)).isoformat()
     ctx = core.Context(bars, peers=load_peers())
     new_bars = sum(1 for b in bars if b.t > st.last_t)
-    trades = core.replay(ctx, st, rates)
+    trades = core.replay(ctx, st, rates, allow=SOXL_ACTIVE)
     if trades:
         _append_trades(trades)
     save_state(st)
@@ -192,7 +197,7 @@ def check(days: float) -> dict:
     ctx = core.Context(bars, peers=peers)
     t0 = now - int(days * core.DAY_MS)
     st = core.State(last_t=t0 - 1, started_t=t0)
-    trades = core.replay(ctx, st, rates)
+    trades = core.replay(ctx, st, rates, allow=SOXL_ACTIVE)
     cnt: dict[str, Counter] = {r.code: Counter() for r in RULES}
     skip_why: dict[str, Counter] = {r.code: Counter() for r in RULES}
     for e in st.events:

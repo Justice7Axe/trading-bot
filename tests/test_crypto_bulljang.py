@@ -397,7 +397,8 @@ def test_paused_rule_no_new_entries_but_closes_position():
     tr = core.replay(ctx, st, rules=[r2])
     assert len(tr) == 1 and tr[0]["reason"] == "익절 목표"
     from kiwoom_trading.strategies.crypto_bulljang.rules import RULES
-    assert [x.code for x in RULES if not x.paused] == ["M3", "V1", "V2", "B16", "M3H", "V1H", "B12S"]   # 12-05 V1·V2, 12-06 PR #265 후보 3개
+    assert [x.code for x in RULES if not x.paused] == ["M3", "V1", "V2", "B16", "M3H", "V1H", "B12S", "N1"]   # 12-05 V1·V2, 12-06 PR #265 후보 3개, 12-08 N1
+    assert rules.SOXL_ACTIVE == {"N1"}                                                                     # 12-08 SOXL 장부 새 진입은 N1 만
     from kiwoom_trading.strategies.okx_bulljang.live import okx_rules
     assert [x.code for x in okx_rules() if not x.paused] == ["M3", "V1", "V2"]                       # OKX 모의는 그대로
 
@@ -507,6 +508,119 @@ def test_rule_b12s_box_top_break_short():
     T.c[j - 1], T.l[j - 1] = 104.8, 104.5
     T.h[j - 3] = 104.0                                   # 터치 없음
     assert rules.B12S().signal(ctx, K) is None
+
+
+# ── 12-08 📰 N1 뉴스 급등 숏 (SOXL 장부만 새 진입) ─────────────────────
+def _m15(rows):
+    """15분봉 (종가, 1분봉당 거래량) 목록 → 1분봉 (15분 안은 같은 값, 15분봉 종가 = 그 값)."""
+    out = []
+    for i, (c, v) in enumerate(rows):
+        for m in range(15):
+            out.append(core.Bar(T0 + (i * 15 + m) * M, c, c, c, c, v))
+    return out
+
+
+NS = 110                                                 # 급등봉 번호 (직전 96봉 평균 준비 뒤)
+
+
+def _spike_rows(ret=0.035, vol=10.0, after=101.0):
+    rows = [(100.0, 1.0)] * NS + [(100.0 * (1 + ret), vol)]
+    rows += [(100.0 * (1 + ret), 1.0)] * 3               # 급등 뒤 3봉 (+1·+2·+3 진입 봉)
+    rows += [(after, 1.0)] * 8                            # 그 뒤 내림
+    return rows
+
+
+def _k_close15(j):
+    return (j + 1) * 15 - 1                              # 15분봉 j 를 끝내는 1분봉 번호
+
+
+def test_n1_spike_detection():
+    ctx = core.Context(_m15(_spike_rows()))
+    assert rules.news_spike(ctx, NS) and not rules.news_spike(ctx, NS - 1) and not rules.news_spike(ctx, NS + 1)
+    assert not rules.news_spike(core.Context(_m15(_spike_rows(ret=0.029))), NS)        # +2.9% → 아님
+    assert not rules.news_spike(core.Context(_m15(_spike_rows(vol=4.5))), NS)          # 거래대금 4.7배 → 아님
+    rows = _spike_rows()
+    rows[NS + 2] = (rows[NS][0] * 1.04, 10.0)            # 2봉 뒤 또 급등 → 이어진 급등이라 처음 것만
+    ctx = core.Context(_m15(rows))
+    assert rules.news_spike(ctx, NS) and not rules.news_spike(ctx, NS + 2)
+    # 신호는 급등봉 +2 가 끝나는 1분봉에서만
+    ctx = core.Context(_m15(_spike_rows()))
+    r = rules.N1()
+    assert r.signal(ctx, _k_close15(NS + 1)) is None and r.signal(ctx, _k_close15(NS + 2) - 1) is None
+    s = r.signal(ctx, _k_close15(NS + 2))
+    assert s and s["side"] == -1 and s["max_hold_min"] == 60 and s["size"] == 1.0 and s["targets"] == []
+    assert abs(s["stop"] - 100.0 * 1.035 * 1.3) < 1e-9 and r.signal(ctx, _k_close15(NS + 3)) is None
+    assert r.label == "📰 N1 뉴스 급등 숏"
+
+
+def test_n1_entry_third_bar_open_and_hold_4_bars():
+    ctx = core.Context(_m15(_spike_rows()))
+    st = core.State(last_t=-1)
+    tr = core.replay(ctx, st, rules=[rules.N1()], allow={"N1"})
+    assert len(tr) == 1
+    t = tr[0]
+    assert t["code"] == "N1" and t["side"] == -1
+    assert t["signal_t"] == T0 + _k_close15(NS + 2) * M                     # 급등봉 +2 마감에 판정
+    px = 100.0 * 1.035
+    assert t["entry_t"] == T0 + (NS + 3) * 15 * M and abs(t["entry"] - px) < 1e-9   # 급등봉 +3 시가에 숏
+    assert t["exit_t"] == T0 + (NS + 7) * 15 * M and t["exit"] == 101.0     # 4봉(1시간) 뒤 다음 봉 시가 청산
+    assert t["reason"] == "시간 끝 (1시간)"
+    assert abs(t["frac1"] - 1.0) < 1e-9 and abs(t["frac2"] - 1.0) < 1e-9  # 손절 없음 → 잔고 1배 명목 (2배 장부도 1배)
+    gross = (px - 101.0) / px
+    fee = core.FEE_SIDE * (1 + 101.0 / px)
+    assert abs(t["net1"] - (gross - fee)) < 1e-9
+    # 이어진 급등(2봉 뒤 또 급등)도 매매 한 번
+    rows = _spike_rows()
+    rows[NS + 2] = (rows[NS][0] * 1.04, 10.0)
+    tr = core.replay(core.Context(_m15(rows)), core.State(last_t=-1), rules=[rules.N1()], allow={"N1"})
+    assert len(tr) == 1 and tr[0]["entry_t"] == T0 + (NS + 3) * 15 * M
+
+
+def test_n1_no_trade_without_spike_volume():
+    tr = core.replay(core.Context(_m15(_spike_rows(vol=4.5))), core.State(last_t=-1), rules=[rules.N1()], allow={"N1"})
+    assert tr == []
+
+
+def test_soxl_only_n1_opens_new_entries():
+    """SOXL 장부: 새 진입은 N1 만 (rules.SOXL_ACTIVE). 다른 기법은 새로 안 듦, 들고 있던 포지션·대기 신호는 규칙대로."""
+    from kiwoom_trading.strategies.crypto_bulljang.rules import RULES, SOXL_ACTIVE
+    assert SOXL_ACTIVE == {"N1"}
+    paused = {r.code: r.paused for r in RULES}
+    for r in RULES:                                       # 멈춘 기법까지 다 켜도 allow 로 막혀야 함
+        r.paused = False
+    try:
+        st = core.State(last_t=T0 + 2000 * M)
+        core.replay(core.Context(_rand_bars(5200)), st, allow=SOXL_ACTIVE)
+        opened = {e["code"] for e in st.events if e["type"] in ("open", "signal")}
+        assert opened <= {"N1"}, opened
+    finally:
+        for r in RULES:
+            r.paused = paused[r.code]
+    # 진입해 있던 다른 기법은 allow 밖이어도 규칙대로 청산
+    o = flat(30)
+    o[15] = (100.5, 103.5, 100.4, 103.2)
+    r2 = Stub("T", [10], LONG)
+    ctx = core.Context(bars_from(o))
+    st = core.State(last_t=-1)
+    core.replay(ctx, st, rules=[r2], end_k=12)
+    assert st.books["T"].pos is not None
+    tr = core.replay(ctx, st, rules=[r2], allow={"N1"})
+    assert len(tr) == 1 and tr[0]["reason"] == "익절 목표"
+    # 대기 신호(다음 1분봉 진입 전)는 버림
+    r3 = Stub("T", [10], LONG)
+    st = core.State(last_t=-1)
+    core.replay(ctx, st, rules=[r3], end_k=11)          # 10번 봉 마감 신호 → 대기
+    assert st.books["T"].pending is not None
+    tr = core.replay(ctx, st, rules=[r3], allow={"N1"})
+    assert tr == [] and st.books["T"].pos is None and st.books["T"].pending is None
+
+
+def test_n1_not_on_okx():
+    """OKX 모의는 그대로 M3·V1·V2 — N1 은 안 붙고, SOXL 스위치(SOXL_ACTIVE)는 OKX 에 안 걸림."""
+    from kiwoom_trading.strategies.okx_bulljang.live import okx_rules
+    codes = [x.code for x in okx_rules()]
+    assert "N1" not in codes
+    assert [x.code for x in okx_rules() if not x.paused] == ["M3", "V1", "V2"]
 
 
 if __name__ == "__main__":
