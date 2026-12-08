@@ -48,17 +48,19 @@ class Q:
     base_price: int = 40_000
     volume: int = 1_000
     high: int = 0
+    open: int = 0
 
 
 class FakeMarket:
     def __init__(self):
         self.px = {UP: 39_900, DN: 4_900}
         self.hi = {UP: 0, DN: 0}
+        self.op = {UP: 0, DN: 0}
         self.client = None
 
     def quote(self, code, integrated=False):
         assert code in (UP, DN) and integrated is False
-        return Q(self.px[code], base_price=self.px[code], high=self.hi[code])
+        return Q(self.px[code], base_price=self.px[code], high=self.hi[code], open=self.op[code])
 
 
 class FakeClient:
@@ -193,7 +195,7 @@ def test_up_regime_buys_kodex200_once_sized_100pct():
     tick(r, at(D1, "09:01", 10))
     assert r.positions[UP]["status"] == "open" and r.positions[UP]["fill_price"] == 40_150
     rows = e.rows()
-    assert rows[0][0] == "IPH-20261208-069500" and rows[0][1] == R.INDEX_PH_KIND and rows[0][4] == "open"
+    assert rows[0][0] == "IPH-20261208-278530" and rows[0][1] == R.INDEX_PH_KIND and rows[0][4] == "open"
     # 인버스는 상승장이라 안 삼 (고가를 넘어도)
     e.market.px[DN] = 6_000
     tick(r, at(D1, "09:02"))
@@ -498,6 +500,53 @@ def test_missing_kospi_day_blocks_until_fixed():
     e.market.px[DN] = 5_010
     tick(r, at(D1, "09:03"))
     assert len(e.client.buys()) == 1
+
+
+def test_gap_fail_sells_and_reverses_to_opposite_once():
+    """① 갭 돌파 실패 (12-08 사용자): 인버스 시가가 전일 고가 위 → 삼 → 09:30 전 고가 아래로 → 팔고 KODEX 200 삼, 하루 한 번."""
+    e = Env(up=False, cash=100_000_000)
+    r = e.runner(D1, at(D1, "07:50"))
+    assert r.code == DN and r.high == 5_000
+    e.market.op[DN] = e.market.px[DN] = 5_100
+    tick(r, at(D1, "09:00", 5))
+    tick(r, at(D1, "09:00", 15))
+    assert r.positions[DN]["status"] == "open"
+    e.market.px[DN] = 4_990                     # 전일 고가 아래로
+    tick(r, at(D1, "09:05"))
+    assert [s[1] for s in e.client.sells()] == [DN]
+    assert any("갭 돌파 실패" in m for m in e.msgs)
+    tick(r, at(D1, "09:05", 10))                # 매도 체결 정리
+    tick(r, at(D1, "09:05", 20))                # 반대 매수
+    b = e.client.buys()
+    assert [x[1] for x in b] == [DN, UP], b
+    e.market.px[DN] = 5_200                     # 다시 고가 위로 가도 인버스는 안 삼
+    e.market.px[UP] = 39_000                    # (KODEX 200 −2% 손절선 위)
+    tick(r, at(D1, "09:20"))
+    tick(r, at(D1, "09:40"))
+    assert len(e.client.buys()) == 2
+
+
+def test_no_reverse_without_gap_or_after_0930():
+    e = Env(up=False, cash=100_000_000)
+    r = e.runner(D1, at(D1, "07:50"))
+    e.market.op[DN], e.market.px[DN] = 4_980, 4_980   # 시가는 고가 아래 = 갭 아님
+    tick(r, at(D1, "09:00", 5))
+    e.market.px[DN] = 5_050
+    tick(r, at(D1, "09:10"))
+    tick(r, at(D1, "09:10", 10))
+    e.market.px[DN] = 4_990
+    tick(r, at(D1, "09:15"))
+    assert e.client.sells() == [] and [x[1] for x in e.client.buys()] == [DN]
+    e2 = Env(up=False, cash=100_000_000)
+    r2 = e2.runner(D1, at(D1, "07:50"))
+    e2.market.op[DN] = e2.market.px[DN] = 5_100
+    tick(r2, at(D1, "09:00", 5))
+    tick(r2, at(D1, "09:00", 15))
+    e2.market.px[DN] = 4_995                    # 09:30 뒤 되돌림은 ① 아님 (손절선 4,998 아래라 손절만)
+    tick(r2, at(D1, "09:31"))
+    tick(r2, at(D1, "09:31", 10))
+    tick(r2, at(D1, "09:32"))
+    assert [x[1] for x in e2.client.buys()] == [DN]
 
 
 if __name__ == "__main__":

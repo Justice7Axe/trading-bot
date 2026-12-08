@@ -7,13 +7,15 @@
   real_auto_stop(자동 멈춤)·REAL_ON 목록·엄격 선정·🌀 무너지는 국면·☕ 카페 종목 제한 같은 기존 실전 관문은 적용하지 않음.
   자체 스위치 .env.local INDEX_PREVHIGH_REAL: on = 돎, off·없음 = 새 매수 안 함 (손절·트레일링 매도는 늘 계속). 스캐너 시작 때 읽음.
   텔레그램 '실전 쉼'(real_pause) 이면 새 매수만 멈춤 (매도는 계속).
-- 시장 판정 (하루 한 번, 시작할 때): 전 거래일 코스피(001) 종가 > 그날 포함 60일 평균 → 상승장 → KODEX 200(069500)만 새로 삼,
+- 시장 판정 (하루 한 번, 시작할 때): 전 거래일 코스피(001) 종가 > 그날 포함 60일 평균 → 상승장 → KODEX 200TR(278530)만 새로 삼,
   아니면(같거나 아래) 하락장 → KODEX 인버스(114800)만 새로 삼. 코스피 종가는 ✂️ 5·10선 교차 인버스의 load_kospi_closes (키움 ka20006, 안 되면 index.duckdb).
 - 전일 고가 = 전 거래일 KRX 정규장 1분봉(09:00~15:30, 15:30 종가 단일가 봉 포함) 고가 중 최고 (fetch_minute_bars(client, 코드, 날짜, "KRX")).
 - 매수: 09:00~15:20 사이 그 종목 KRX 현재가가 전일 고가보다 높으면 삼 (장 시작부터 위에 있어도 첫 확인 때 삼). 종목마다 하루 한 번만,
-  그 종목을 들고 있는 동안은 같은 종목을 또 사지 않음. 다른 종목(예: KODEX 200 보유 중 하락장이 된 날의 KODEX 인버스)은 그날 판정이 허락하면 삼.
+  그 종목을 들고 있는 동안은 같은 종목을 또 사지 않음. 다른 종목(예: KODEX 200TR 보유 중 하락장이 된 날의 KODEX 인버스)은 그날 판정이 허락하면 삼.
   금액 = 계좌 총평가(추정예탁자산, RealClient.total_eval = kt00004 prsm_dpst_aset_amt) × SIZE(100%), 주문 가능 금액(RealClient.cash) 안에서.
   1주도 못 사면 건너뛰고 알림. 주문 = 현재가 +1% 지정가(호가 올림, 상한가로 자름), 2분 안에 다 안 채워지면 남은 수량 취소.
+- ① 갭 돌파 실패 → 반대 ETF (12-08 사용자 "①번 갭 돌파 실패 반대 규칙 넣어줘"): 판정 ETF 시가(첫 체결)가 전일 고가 위였는데 09:30 전에 현재가가
+  전일 고가 이하 → 들고 있으면 시장가 매도·그날 그 ETF 안 삼 → 반대 ETF(인버스 ↔ 200)를 총평가 100% 로 삼 (하루 한 번, 매도 규칙 같음).
 - 매도 (09:00~15:20 매 확인, 시장 판정이 바뀌어도 그대로):
   손절 = 평균 체결가 −2% 에 닿으면 바로 전량 시장가.
   트레일링 = 체결 뒤 최고가(상태 파일에 저장, 날을 넘겨 이어짐)가 체결가 +3% 이상이 된 뒤에는 기준 = max(체결가 × 0.98, 최고가 × 0.99),
@@ -41,8 +43,8 @@ from kiwoom_trading.common.krx import upper_limit
 from kiwoom_trading.execution.real import INDEX_PH_KIND as KIND, PLAYS, SCHEMA, _cost, tick_up
 
 LABEL = PLAYS[KIND][0]                     # '🚪 지수 전일 고가 돌파'
-UP_CODE, DOWN_CODE = "069500", "114800"
-NAMES = {UP_CODE: "KODEX 200", DOWN_CODE: "KODEX 인버스"}
+UP_CODE, DOWN_CODE = "278530", "114800"     # 상승장 쪽 KODEX 200TR (12-08 사용자 "KODEX 200TR로 바꾸고" — 처음 KODEX 200 069500, 4.7만 원 계좌로 1주도 못 사서)
+NAMES = {UP_CODE: "KODEX 200TR", DOWN_CODE: "KODEX 인버스"}
 ALLOWED_CODES = set(NAMES)                 # 이 두 종목만 주문
 ENV_FLAG = "INDEX_PREVHIGH_REAL"
 STATE_PATH = os.path.join(PROJECT_ROOT, "data", "index_prevhigh", "state.json")
@@ -58,6 +60,8 @@ TICK_GAP_SEC = 4                           # 5초 on_tick + 1분 run_once 에서
 MA_DAYS = 60
 STALE_DAYS = 7                             # 전 거래일이 오늘보다 7일 넘게 앞이면 (코스피 자료가 낡음) 오늘은 안 삼
 OPEN, END = time(9, 0), time(15, 20)
+GAP_LOOK_UNTIL = time(9, 5)                # ① 시가(첫 체결) 확인은 09:05 까지 — 못 보면 그날은 갭 아님
+FAIL_UNTIL = time(9, 30)                   # ① 갭 돌파 실패(전일 고가 아래로 되돌아옴) 판단은 09:30 전까지
 SESSION_END = time(15, 30)
 SELL_RETRY_NOTE_EVERY = 5
 LIVE = ("sending", "ordered", "retry", "open", "unknown")
@@ -156,6 +160,7 @@ class IndexPrevHighRunner:
         self.today_s = f"{today:%Y-%m-%d}"
         self.st["done"] = {d: v for d, v in self.st["done"].items() if d >= f"{today - timedelta(days=10):%Y-%m-%d}"}
         self.st["noted"] = {d: v for d, v in self.st["noted"].items() if d == self.today_s}
+        self.st["reverse"] = {d: v for d, v in self.st.get("reverse", {}).items() if d == self.today_s}
         for p in self.st["positions"].values():
             if p.get("status") == "sending":         # 주문 보내다 꺼졌으면 다시 보내지 않음
                 p["status"] = "unknown"
@@ -329,7 +334,72 @@ class IndexPrevHighRunner:
                     self.notify(f"⏭ {LABEL} {p['name']} 다시 주문 안 함 — {why}")
                     continue
                 self._order(now, p["code"], p.get("signal_price"), (p.get("why") or "") + " · 다시 주문", retry=p)
+        self._gap_fail_step(now)
         self._buy_step(now)
+
+    # ------------------------------------------------------------ ① 갭 돌파 실패 → 반대 ETF (12-08 사용자)
+    def _rev(self) -> dict:
+        return self.st.setdefault("reverse", {}).setdefault(self.today_s, {})
+
+    def _gap_fail_step(self, now: datetime) -> None:
+        """시가가 전일 고가 위(갭 돌파)였는데 09:30 전에 KRX 현재가가 전일 고가 이하로 내려오면 → 그날 판정 ETF 를 정리(들고 있으면 시장가 매도)하고
+        반대 ETF(KODEX 인버스 ↔ KODEX 200TR)를 계좌 총평가 100% 로 삼. 하루 한 번, 매도 규칙은 같음 (12-08 사용자 '①번 갭 돌파 실패 반대 규칙 넣어줘')."""
+        if self.high is None or self.code is None:
+            return
+        rev = self._rev()
+        if rev.get("status") == "done":
+            return
+        tm = now.time()
+        code, opp = self.code, (DOWN_CODE if self.code == UP_CODE else UP_CODE)
+        if "gap" not in rev:                         # 시가 = 오늘 첫 체결이 있는 시세에서 (장 전 낡은 시세 거름)
+            q = self.market.quote(code, integrated=False)
+            o = int(getattr(q, "open", 0) or 0) if q else 0
+            if q and o and int(getattr(q, "volume", 0) or 0) > 0:
+                rev["gap"], rev["open"] = o > self.high, o
+                self._save()
+            elif tm >= GAP_LOOK_UNTIL:
+                rev["gap"] = False
+                self._save()
+            return
+        if not rev["gap"]:
+            return
+        if rev.get("status") is None:
+            if tm >= FAIL_UNTIL:
+                rev["status"] = "done"
+                self._save()
+                return
+            q = self.market.quote(code, integrated=False)
+            if not q or not q.price or float(q.price) > self.high:
+                return
+            rev.update(status="pending", ts=_iso(now), price=float(q.price))
+            self._done_today().setdefault(code, "gap_fail")      # 오늘 판정 ETF 는 더 안 삼
+            self._save()
+            self.notify(f"↪️ {LABEL} 갭 돌파 실패 — {NAMES[code]} 시가 {rev['open']:,}원이 전일 고가 {self.high:,}원 위였는데 "
+                        f"{tm:%H:%M} 지금 {float(q.price):,.0f}원으로 내려옴 → {NAMES[code]} 정리하고 {NAMES[opp]} 로 바꿈")
+        p = self.positions.get(code)
+        if p:
+            st, ex = p.get("status"), p.get("exit", {}).get("status")
+            if st == "retry":
+                del self.positions[code]
+                self._save()
+            elif st == "open" and ex in (None, "none"):
+                self._exit(now, p, f"갭 돌파 실패 — 전일 고가 {self.high:,}원 아래로 (반대 {NAMES[opp]} 로 바꿈)")
+            return                                   # 매도·주문 정리가 끝난 뒤에 반대 ETF 삼
+        if opp in self.positions or self._done_today().get(opp):
+            rev["status"] = "done"
+            self._save()
+            return
+        blocked = self._blocked()
+        if blocked:
+            self._note_once(f"rev_blocked:{blocked}", f"⏭ {LABEL} 갭 돌파 실패 반대 매수 안 함 — {NAMES[opp]} · 이유: {blocked}")
+            return
+        q = self.market.quote(opp, integrated=False)
+        if not q or not q.price:
+            return
+        self._order(now, opp, float(q.price), f"갭 돌파 실패 반대 — {NAMES[code]} 가 전일 고가 {self.high:,}원 아래로 내려옴 → {NAMES[opp]}")
+        if opp in self.positions or self._done_today().get(opp):
+            rev["status"] = "done"
+            self._save()
 
     # ------------------------------------------------------------ 매수
     def _blocked(self) -> Optional[str]:
