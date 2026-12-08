@@ -5,6 +5,8 @@
 
     .venv\\Scripts\\python.exe tests\\test_trading_halt.py
 """
+import os as _os
+_os.environ.setdefault("VIRTUAL_HALT", "0")   # .env.local 의 ⏹ VIRTUAL_HALT=1(12-08) 이 시험 장부 매수를 막지 않게
 import os
 import sys
 import tempfile

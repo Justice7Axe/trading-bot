@@ -1,4 +1,6 @@
 """🌙 애프터 꾸준 상승 시험 — python -m tests.test_after_grind"""
+import os as _os
+_os.environ.setdefault("VIRTUAL_HALT", "0")   # .env.local 의 ⏹ VIRTUAL_HALT=1(12-08) 이 시험 장부 매수를 막지 않게
 import os
 import tempfile
 from datetime import date, datetime, time

@@ -18,18 +18,21 @@ DAY = date(2026, 12, 7)
 
 
 class HaltOff:
-    """시험 동안 TRADING_HALT 를 끔 (.env.local 의 1 을 덮어씀) — 접은 매매 목록만으로 막히는지 보려고."""
+    """시험 동안 TRADING_HALT·VIRTUAL_HALT 를 끔 (.env.local 의 1 을 덮어씀) — 접은 매매 목록만으로 막히는지 보려고."""
+    FLAGS = (halt.ENV_FLAG, "VIRTUAL_HALT")
 
     def __enter__(self):
         halt.halted()
-        self.old = os.environ.get(halt.ENV_FLAG)
-        os.environ[halt.ENV_FLAG] = "0"
+        self.old = {k: os.environ.get(k) for k in self.FLAGS}
+        for k in self.FLAGS:
+            os.environ[k] = "0"
 
     def __exit__(self, *a):
-        if self.old is None:
-            os.environ.pop(halt.ENV_FLAG, None)
-        else:
-            os.environ[halt.ENV_FLAG] = self.old
+        for k, v in self.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
 
 
 def _sig(kind: str, price: float = 10_000.0) -> Signal:

@@ -10,6 +10,7 @@ description: Ellie trading 운영 — 일일 일봉 업데이트/리포트 스�
 
 ## ⏸ 지금 상태: 국장 매매 전부 멈춤 (2026-11-29 사용자)
 - 사용자: "모든 매매를 멈추고 오로지 SOXL 선물 가상 매매만 불장단타왕 매매 전략으로 진행" — 범위 = **매매만 전부 멈추고 자료 수집은 유지**. 코인(`strategies/crypto_align`, 작업 `EllieTrading_CryptoAlign`)은 이 스위치와 무관하게 따로 돎.
+- ⏹ 2026-12-08 사용자 "앞으로 모든 매매는 중단하고 실전 지수 매매만 남겨줘": `.env.local` `VIRTUAL_HALT=1` → `Ledger(ignore_halt=True)` 장부도 새 가상 매수 0 (`execution/ledger.py` `buy`), 작업 `EllieTrading_CryptoAlign` 꺼짐(코인 가상), `OKX_DEMO_ON`·`FREQTRADE_OKX_ON`=0. 남은 매매는 🚪 지수 전일 고가 돌파 실전 하나. 다시 켜는 건 사용자 말이 있을 때만.
 - 스위치: `.env.local` 의 `TRADING_HALT=1` (코드 `kiwoom_trading/common/halt.py` `halted()`, 1·true·on·yes). 다음 스캐너 시작(07:50) 때 적용. 다시 켤 땐 그 줄을 지우거나 `TRADING_HALT=0` — **사용자 말이 있을 때만**.
 - 켜져 있으면 꺼지는 것 (새 매수 0):
   - 🔴 실전 `RealTrader.on_signals` · 🧪 수동 실전 계획(`manual_plan`: 새 계획은 실행기도 안 만들고, 들고 있는 계획만 손절·매도) — 실전 스위치 `KIWOOM_REAL_TRADING=off` 와 별개로 한 번 더 막음

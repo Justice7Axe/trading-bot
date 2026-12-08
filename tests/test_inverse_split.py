@@ -1,6 +1,8 @@
 """하락장 인버스 두 무기 반씩 시험 (오프라인, 키움·텔레그램 안 부름) — python -m tests.test_inverse_split
 
 5️⃣ 약세장 인버스(가상) · ✂️ 5·10선 교차 인버스 가상 장부."""
+import os as _os
+_os.environ.setdefault("VIRTUAL_HALT", "0")   # .env.local 의 ⏹ VIRTUAL_HALT=1(12-08) 이 시험 장부 매수를 막지 않게
 import os
 from datetime import date, datetime, time, timedelta
 
