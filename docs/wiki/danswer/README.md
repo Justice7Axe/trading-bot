@@ -7,6 +7,7 @@
   - 🧭 디앤서 종가 체크리스트(지금 이름 '[디앤서] 14:30 주도주 종가'): 매수 안 함·기록만 — `paper.py` `_rule_skip` 가 `DANSWER_KIND` 를 건너뜀, `screener/run_intraday.py` 가 `notify=None` 으로 띄움
   - 📒 관심종목 2-2-2 · 🛡️ 하락장 헤지주: 매수 안 함·기록만 — `run_intraday.py` `DanswerWatch(notify=None)` (2026-10-27 사용자 '매매 대상 아닌 포착은 알림 안 함')
   - 돌파·테마 짝꿍·수급주·상따: 코드 없음(규칙으로 옮기면 손실·검증 불가)
+- 사례: `cases/2026-12-06_테마주장세.md` — 「테마주 장세 매매전략」(12-06 올림): 장세 구분, A 시세초입·B 테마 대장주(거래대금 몰린 종목 끝까지 관찰) → 📊 시황 수급 매매 2부
 - 원본: 스킬 `.claude/skills/danswer/SKILL.md`·`book_notes.md`(장별 책 정리), 스킬 `.claude/skills/closing-bet/SKILL.md`(🌙), 코드 `kiwoom_trading/strategies/danswer/rebreak.py`·`close.py`·`watch.py`, `kiwoom_trading/screener/naver_groups.py`, 메모리 `danswer-method.md`·`danswer-watch-hedge.md`·`closing-bet.md`, 🌙 자세한 내용은 [closing-bet.md](../closing-bet/README.md)
 
 ## 1. 한 줄 요약

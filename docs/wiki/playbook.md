@@ -20,6 +20,8 @@
 > 코드 `strategies/crypto_bulljang/`, 작업 `EllieTrading_CryptoAlign`(15분마다, 실행 때마다 놓친 1분봉을 순서대로 재생). 규칙 → [bulljang](bulljang/README.md) '🔥 SOXLUSDT 가상 매매' 절.
 > 🪜 코인 선물 재정배열(SOXLUSDT·MUUSDT)은 11-29 새 진입 멈춤 (MUUSDT 보유 1건만 기존 규칙대로 11-30 09:00 정리). 아래 표의 국장 매매 상태는 국장 쪽 변경을 따름.
 >
+> 📊 **국장 매매의 흔들리지 않는 기본 (2026-12-09 사용자 "반드시 지켜줘")**: 시황 분석 → 외국인·기관 수급 → 시세초입 종목 선정 → 테마·테마 섹터에서 거래대금 크게 터진 종목 추적 관찰 → 다시 거래대금 몰릴 때 매매. → [sihwang-flow](sihwang-flow/README.md)
+>
 > ⏹ **2026-12-08 사용자 결정: 모든 매매 중단, 🚪 지수 전일 고가 돌파 실전만 남김** — "앞으로 모든 매매는 중단하고 실전 지수 매매만 남겨줘".
 > `TRADING_HALT` 중에도 따로 돌던 가상 장부(🫳 수급 애프터 눌림 종배 · 🔗 미국 짝 종가배팅 · 🌙 애프터 꾸준 상승 · 5️⃣ 약세장 인버스(가상)·✂️ 5·10선 교차 인버스 · ↩️ 10분 반대 걸기 · 📈 상승장 지수 가상)도 **새 매수 0** — 스위치 `.env.local` `VIRTUAL_HALT=1` (코드 `execution/ledger.py`). 들고 있던 것은 원래 매도 규칙대로 정리.
 > 코인: 처음엔 작업 `EllieTrading_CryptoAlign` 을 끄고 OKX 모의도 0 으로 멈췄으나, 같은 날 사용자 "okx 가상 매매는 다시 다 살려줘"·"이 숏만 켬" 으로 작업을 다시 켬 — OKX 모의(`OKX_DEMO_ON`·`FREQTRADE_OKX_ON`=1)는 🔥 M3·V1·V2 그대로, SOXLUSDT 가상 장부는 📰 N1 뉴스 급등 숏만 새 진입. 국장 가상 장부는 `VIRTUAL_HALT=1` 그대로.
