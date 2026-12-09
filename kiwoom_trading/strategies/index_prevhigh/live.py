@@ -7,11 +7,11 @@
   real_auto_stop(자동 멈춤)·REAL_ON 목록·엄격 선정·🌀 무너지는 국면·☕ 카페 종목 제한 같은 기존 실전 관문은 적용하지 않음.
   자체 스위치 .env.local INDEX_PREVHIGH_REAL: on = 돎, off·없음 = 새 매수 안 함 (손절·트레일링 매도는 늘 계속). 스캐너 시작 때 읽음.
   텔레그램 '실전 쉼'(real_pause) 이면 새 매수만 멈춤 (매도는 계속).
-- 시장 판정 (하루 한 번, 시작할 때): 전 거래일 코스피(001) 종가 > 그날 포함 60일 평균 → 상승장 → KODEX 200TR(278530)만 새로 삼,
+- 시장 판정 (하루 한 번, 시작할 때): 전 거래일 코스피(001) 종가 > 그날 포함 60일 평균 → 상승장 → KODEX 삼성전자SK하이닉스채권혼합50(0177N0, 12-09~)만 새로 삼,
   아니면(같거나 아래) 하락장 → KODEX 인버스(114800)만 새로 삼. 코스피 종가는 ✂️ 5·10선 교차 인버스의 load_kospi_closes (키움 ka20006, 안 되면 index.duckdb).
 - 전일 고가 = 전 거래일 KRX 정규장 1분봉(09:00~15:30, 15:30 종가 단일가 봉 포함) 고가 중 최고 (fetch_minute_bars(client, 코드, 날짜, "KRX")).
 - 매수: 09:00~15:20 사이 그 종목 KRX 현재가가 전일 고가보다 높으면 삼 (장 시작부터 위에 있어도 첫 확인 때 삼). 종목마다 하루 한 번만,
-  그 종목을 들고 있는 동안은 같은 종목을 또 사지 않음. 다른 종목(예: KODEX 200TR 보유 중 하락장이 된 날의 KODEX 인버스)은 그날 판정이 허락하면 삼.
+  그 종목을 들고 있는 동안은 같은 종목을 또 사지 않음. 다른 종목(예: 상승장 ETF 보유 중 하락장이 된 날의 KODEX 인버스)은 그날 판정이 허락하면 삼.
   금액 = 계좌 총평가(추정예탁자산, RealClient.total_eval = kt00004 prsm_dpst_aset_amt) × SIZE(100%), 주문 가능 금액(RealClient.cash) 안에서.
   1주도 못 사면 건너뛰고 알림. 주문 = 현재가 +1% 지정가(호가 올림, 상한가로 자름), 2분 안에 다 안 채워지면 남은 수량 취소.
 - ① 갭 돌파 실패 → 반대 ETF (12-08 사용자 "①번 갭 돌파 실패 반대 규칙 넣어줘"): 판정 ETF 시가(첫 체결)가 전일 고가 위였는데 09:30 전에 현재가가
@@ -43,8 +43,8 @@ from kiwoom_trading.common.krx import upper_limit
 from kiwoom_trading.execution.real import INDEX_PH_KIND as KIND, PLAYS, SCHEMA, _cost, tick_up
 
 LABEL = PLAYS[KIND][0]                     # '🚪 지수 전일 고가 돌파'
-UP_CODE, DOWN_CODE = "278530", "114800"     # 상승장 쪽 KODEX 200TR (12-08 사용자 "KODEX 200TR로 바꾸고" — 처음 KODEX 200 069500, 4.7만 원 계좌로 1주도 못 사서)
-NAMES = {UP_CODE: "KODEX 200TR", DOWN_CODE: "KODEX 인버스"}
+UP_CODE, DOWN_CODE = "0177N0", "114800"     # 상승장 쪽 KODEX 삼성전자SK하이닉스채권혼합50 (12-09 사용자 "코덱스 삼성전자 하이닉스 채권혼합 50 종목을 상승장 종목으로", 12,365원) · 같은 날 잠깐 SOL AI반도체TOP2플러스 0167A0 · 그 전 KODEX 200TR 278530(12-08) · 처음 KODEX 200 069500
+NAMES = {UP_CODE: "KODEX 삼성전자SK하이닉스채권혼합50", DOWN_CODE: "KODEX 인버스"}
 ALLOWED_CODES = set(NAMES)                 # 이 두 종목만 주문
 ENV_FLAG = "INDEX_PREVHIGH_REAL"
 STATE_PATH = os.path.join(PROJECT_ROOT, "data", "index_prevhigh", "state.json")
@@ -343,7 +343,7 @@ class IndexPrevHighRunner:
 
     def _gap_fail_step(self, now: datetime) -> None:
         """시가가 전일 고가 위(갭 돌파)였는데 09:30 전에 KRX 현재가가 전일 고가 이하로 내려오면 → 그날 판정 ETF 를 정리(들고 있으면 시장가 매도)하고
-        반대 ETF(KODEX 인버스 ↔ KODEX 200TR)를 계좌 총평가 100% 로 삼. 하루 한 번, 매도 규칙은 같음 (12-08 사용자 '①번 갭 돌파 실패 반대 규칙 넣어줘')."""
+        반대 ETF(KODEX 인버스 ↔ 상승장 ETF)를 계좌 총평가 100% 로 삼. 하루 한 번, 매도 규칙은 같음 (12-08 사용자 '①번 갭 돌파 실패 반대 규칙 넣어줘')."""
         if self.high is None or self.code is None:
             return
         rev = self._rev()

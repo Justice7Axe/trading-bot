@@ -180,7 +180,7 @@ def test_up_regime_buys_kodex200_once_sized_100pct():
     e = Env(up=True)
     r = e.runner(D1, at(D1, "07:50"))
     assert r.code == UP and r.high == 40_100
-    assert "상승장" in r.card_line() and "KODEX 200" in r.card_line()
+    assert "상승장" in r.card_line() and L.NAMES[UP] in r.card_line()
     e.market.px[UP] = 40_100
     tick(r, at(D1, "09:00", 5))                    # 고가와 같으면 안 삼
     assert e.client.buys() == []
@@ -195,7 +195,7 @@ def test_up_regime_buys_kodex200_once_sized_100pct():
     tick(r, at(D1, "09:01", 10))
     assert r.positions[UP]["status"] == "open" and r.positions[UP]["fill_price"] == 40_150
     rows = e.rows()
-    assert rows[0][0] == "IPH-20261208-278530" and rows[0][1] == R.INDEX_PH_KIND and rows[0][4] == "open"
+    assert rows[0][0] == "IPH-20261208-0177N0" and rows[0][1] == R.INDEX_PH_KIND and rows[0][4] == "open"
     # 인버스는 상승장이라 안 삼 (고가를 넘어도)
     e.market.px[DN] = 6_000
     tick(r, at(D1, "09:02"))
