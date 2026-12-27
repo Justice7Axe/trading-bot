@@ -7,7 +7,7 @@ description: Ellie trading 📊 시황 수급 매매 (2026-12-09 사용자 이�
 
 - **결정 (2026-12-09 사용자)**: "이 내용 분석 매매전략으로 정리 해줘" → "이런 매매 전략은 시황 수급 매매야" → "최근에 거래대금이 많이 들어왔던 종목을 끝까지 관찰하는 매매 전략도 추가해줘".
 - 지금 상태: 관점·체크리스트만. 자동 매매 없음 — 장부로 돌리려면 사용자 말이 있을 때 숫자 규칙을 정해 만듦 (메모리 executor-role).
-- 원본: 위키 `docs/wiki/sihwang-flow/README.md`, 사례 `docs/wiki/manju/cases/2026-12-04_KODEX인버스.md`, `docs/wiki/danswer/cases/2026-12-06_테마주장세.md`, `docs/wiki/sihwang-flow/cases/2026-12-24_안랩.md`(종목 추적 관찰 복기).
+- 원본: 위키 `docs/wiki/sihwang-flow/README.md`, 사례 `docs/wiki/manju/cases/2026-12-04_KODEX인버스.md`, `docs/wiki/danswer/cases/2026-12-06_테마주장세.md`, `docs/wiki/sihwang-flow/cases/2026-12-24_안랩.md`(종목 추적 관찰 복기 — ⚠️ 같은 기준을 전 종목에 대입하면 평균 −5.5%, 매수 신호로 안 씀).
 
 ## 0. 국장 매매의 흔들리지 않는 기본 (2026-12-09 사용자 "반드시 지켜줘")
 시황 분석 → 외국인·기관 수급 → 시세초입 종목 선정 → 테마·테마 섹터에서 거래대금 크게 터진 종목 추적 관찰 → 다시 거래대금 몰릴 때 매매. 국장 종목·지수 판단은 다른 매매법 스킬보다 먼저 이 순서로 봄.
