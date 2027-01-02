@@ -39,7 +39,7 @@ MIN_CHG, LIMIT_UP = 0.05, 0.295
 HOLD_DD = 0.02
 AFTER_UP = 0.01
 GRIND_R2, GRIND_DD, NEAR_HIGH = 0.5, 0.015, 0.005
-MIN_LISTED_DAYS = 20
+MIN_LISTED_DAYS = 0    # 2027-01-02 사용자 '상장 20거래일 안 제외 … 이제 조건만 맞으면 매매' → 0 = 제외 끔 (전에는 20)
 REGULAR_DB = os.path.join(PROJECT_ROOT, "data", "daily_regular.duckdb")
 
 

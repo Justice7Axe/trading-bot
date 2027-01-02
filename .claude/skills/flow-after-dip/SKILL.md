@@ -33,7 +33,7 @@ description: Ellie trading 🫳 수급 애프터 눌림 종배 — 그날 외국
 | 비용 | 0.25% | 공용 장부 `execution/ledger.py` `COST` (매수 금액 기준 왕복) |
 
 순서:
-1. 15:36 `market.value_rank(pages=1, stex_tp="3")`(통합 대금, 100위) → 대금 큰 순 → 보통주·상장 20일↑ → 위에서 30 → 1천억↑. 정규장 종가·등락·기준가 = 그 분 KRX 대금 순위(`value_top`) 가격·등락(기준가 = 가격 ÷ (1+등락)), 없으면 `quote(code, integrated=False)`.
+1. 15:36 `market.value_rank(pages=1, stex_tp="3")`(통합 대금, 100위) → 대금 큰 순 → 보통주(상장 20일↑ 조건은 2027-01-02 끔, `MIN_LISTED_DAYS = 0`) → 위에서 30 → 1천억↑. 정규장 종가·등락·기준가 = 그 분 KRX 대금 순위(`value_top`) 가격·등락(기준가 = 가격 ÷ (1+등락)), 없으면 `quote(code, integrated=False)`.
 2. 19:50 첫 확인: 수급 받기(3절) → 대금 큰 순으로 상한가 마감·수급 ≤ 0·애프터 시세 없음·눌림 아님 거름 → 이미 보유(장부 `open_trades`)면 '못 산 신호' → 남은 것 `Ledger.buy(..., Plan(next_day=True), quiet=True)` 5종목까지.
 3. 매도: 공용 장부 `manage` — 다음 날 09:00~15:30 첫 확인 KRX 가격(그 분 대금 순위 가격 → 없으면 KRX 시세)에 '다음 날 09:00 매도'. 손절·익절 없음.
 
