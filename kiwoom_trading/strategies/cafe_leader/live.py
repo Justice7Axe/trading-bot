@@ -68,7 +68,7 @@ NAVER_DB = os.path.join(PROJECT_ROOT, "data", "naver_groups.duckdb")
 TOP_START, TOP_END = time(9, 0), time(15, 20)
 RISER_VALUE = "100"           # ka10027 거래대금 조건 '100' = 10억↑ (인디에프 11-17 09:05 누적 12억)
 LIMIT_TIE = 0.295             # 이 위(상한가 근처)끼리는 등락률 같다고 보고 대금 순
-NEW_LISTING_DAYS = 20         # strict_select 와 같은 기준 (상장일 = 1거래일째)
+NEW_LISTING_DAYS = 0          # strict_select 와 같은 기준 (상장일 = 1거래일째), 2027-01-02 사용자 '조건만 맞으면 매매' → 0 = 제외 끔
 # 대장 후보 = 거래대금 순위권만 (2026-11-18 사용자 '대장주를 등락률이 높은 것으로 하되, 어느 정도 거래대금이 전 거래일 또는 당일
 # 거래대금 순위권에 있는 종목에 한해'): 전 거래일 정규장 대금 N위 안 또는 그 시각 당일 대금 N위 안. 50·100·200 비교(rank_study.py) → TOP_RANK_N.
 TOP_RANK_N = 100

@@ -43,7 +43,9 @@ PLAN_A = (UP_KIND, RETEST_KIND, CAFE_KIND, RECLAIM_KIND, CONTRA_KIND)
 PLAN_B = (UP_KIND, RETEST_KIND, CAFE_KIND, RECLAIM_KIND, NEWHIGH_KIND, HONG_KIND, REBREAK_KIND)
 # 신규 상장 20거래일 안 종목은 모든 매매에서 뺌 (2026-11-04 사용자 '티앤이코리아·래블업 모두 상장된 지 얼마 안 된 종목 — 매매 대상에서 빼고,
 # 상장 20거래일 이내 종목은 향후 신규 종목 매매 전략에서 따로 취급'). 상장일 = stocks.list_date(키움 ka10099), 상장일을 1거래일째로 셈.
-NEW_LISTING_DAYS = 20
+# 2027-01-02 사용자 '이 경우와 같은 경우가 있을 수 있으므로 이제 조건만 맞으면 매매' (천이요 제논 12-24 상장날 대장 사례) → 0 = 제외 끔.
+# 다시 켜려면 20 으로 (상장일 모름 제외도 같이 살아남).
+NEW_LISTING_DAYS = 0
 ETF_KINDS = (INVERSE_GAP_KIND, WEAK_KIND)   # ETF 를 사는 매매 — stocks 표에 없어도 신규 상장으로 보지 않음
 
 
@@ -92,7 +94,7 @@ def skip_reason(ctx: Context, kind: str, code: str, reason: str, plan: tuple) ->
     if kind not in ETF_KINDS:
         if code in ctx.listed:
             return f"{TAG} — 신규 상장 {ctx.listed[code]}거래일째 ({NEW_LISTING_DAYS}거래일 안은 신규 종목 매매에서 따로)"
-        if ctx.known and code not in ctx.known:
+        if NEW_LISTING_DAYS > 0 and ctx.known and code not in ctx.known:
             return f"{TAG} — 상장일 모름 (오늘 상장 등 종목 목록에 없음, 신규 종목 매매에서 따로)"
     if kind not in plan:
         return None
